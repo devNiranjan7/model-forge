@@ -1,9 +1,34 @@
+import json
+
 import pandas as pd
 import pytest
 from auth import require_auth
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from main import app, train_baseline_model
+from main import app
+from preprocessing import (
+    build_encoder,
+    build_feature_selector,
+    build_imputers,
+    build_scaler,
+    remove_duplicate_rows,
+)
+from schemas.preprocessing import (
+    DuplicatesConfig,
+    EncodingConfig,
+    FeatureSelectionConfig,
+    MissingValuesConfig,
+    OutliersConfig,
+    PreprocessingConfig,
+    ScalingConfig,
+)
+from sklearn.preprocessing import (
+    MinMaxScaler,
+    OneHotEncoder,
+    OrdinalEncoder,
+    StandardScaler,
+)
+from training import train_baseline_model
 
 client = TestClient(app)
 
@@ -12,16 +37,21 @@ app.dependency_overrides[require_auth] = lambda: "test-user-id"
 
 @pytest.fixture(autouse=True)
 def mock_dataset_storage(monkeypatch):
-    monkeypatch.setattr("routes.datasets.upload_file", lambda file_data, object_key: None)
+    monkeypatch.setattr(
+        "routes.datasets.upload_file", lambda file_data, object_key: None
+    )
     monkeypatch.setattr("routes.datasets.save_dataset", lambda dataset: dataset)
     monkeypatch.setattr("routes.datasets.delete_file", lambda object_key: None)
-    monkeypatch.setattr("routes.models.download_file", lambda storage_key: (
-        b"age,salary,purchased\n"
-        + b"".join(
-            f"{age},{30000 + (age - 20) * 1000},{age % 2}\n".encode()
-            for age in range(20, 40)
-        )
-    ))
+    monkeypatch.setattr(
+        "routes.models.download_file",
+        lambda storage_key: (
+            b"age,salary,purchased\n"
+            + b"".join(
+                f"{age},{30000 + (age - 20) * 1000},{age % 2}\n".encode()
+                for age in range(20, 40)
+            )
+        ),
+    )
     monkeypatch.setattr(
         "routes.models.get_user_dataset",
         lambda dataset_id, user_id: {
@@ -491,3 +521,892 @@ def test_train_endpoint_rejects_missing_target():
 
     assert response.status_code == 400
     assert "does not exist" in response.json()["detail"]
+
+
+def test_remove_duplicate_rows():
+    df = pd.DataFrame(
+        {
+            "age": [20, 25, 25, 30],
+            "salary": [30000, 40000, 40000, 50000],
+        }
+    )
+
+    result, removed = remove_duplicate_rows(
+        df,
+        DuplicatesConfig(remove=True),
+    )
+
+    assert len(result) == 3
+    assert removed == 1
+    assert len(df) == 4
+
+
+def test_keep_duplicate_rows():
+    df = pd.DataFrame(
+        {
+            "age": [20, 25, 25, 30],
+            "salary": [30000, 40000, 40000, 50000],
+        }
+    )
+
+    result, removed = remove_duplicate_rows(
+        df,
+        DuplicatesConfig(remove=False),
+    )
+
+    assert len(result) == 4
+    assert removed == 0
+
+
+def test_build_default_imputers():
+    imputers = build_imputers(MissingValuesConfig())
+
+    assert imputers["numeric"].strategy == "median"
+    assert imputers["categorical"].strategy == "most_frequent"
+
+
+def test_build_mean_imputer():
+    config = MissingValuesConfig(numeric_strategy="mean")
+
+    imputers = build_imputers(config)
+
+    assert imputers["numeric"].strategy == "mean"
+
+
+def test_build_constant_imputers():
+    config = MissingValuesConfig(
+        numeric_strategy="constant",
+        categorical_strategy="constant",
+        numeric_fill_value=0,
+        categorical_fill_value="Unknown",
+    )
+
+    imputers = build_imputers(config)
+
+    assert imputers["numeric"].fill_value == 0
+    assert imputers["categorical"].fill_value == "Unknown"
+
+
+def test_training_with_custom_preprocessing():
+    from schemas.preprocessing import PreprocessingConfig
+    from training import train_baseline_model
+
+    df = pd.DataFrame(
+        {
+            "age": [20, 25, None, 30, 35, 40, 45, 50, 55, 60, 65, 70],
+            "salary": [
+                30000,
+                40000,
+                45000,
+                None,
+                60000,
+                65000,
+                70000,
+                75000,
+                80000,
+                85000,
+                90000,
+                95000,
+            ],
+            "target": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+        }
+    )
+
+    config = PreprocessingConfig(
+        missing_values={
+            "numeric_strategy": "mean",
+        },
+        duplicates={
+            "remove": False,
+        },
+    )
+
+    result = train_baseline_model(
+        df=df,
+        target_column="target",
+        task_type="classification",
+        preprocessing_config=config,
+    )
+
+    assert result["task_type"] == "classification"
+    assert result["duplicates_removed"] == 0
+    assert "accuracy" in result["metrics"]
+
+
+def test_training_removes_duplicates():
+    from schemas.preprocessing import PreprocessingConfig
+    from training import train_baseline_model
+
+    df = pd.DataFrame(
+        {
+            "age": [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 70],
+            "salary": [
+                30000,
+                40000,
+                45000,
+                50000,
+                60000,
+                65000,
+                70000,
+                75000,
+                80000,
+                85000,
+                90000,
+                90000,
+            ],
+            "target": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0],
+        }
+    )
+
+    result = train_baseline_model(
+        df=df,
+        target_column="target",
+        task_type="classification",
+        preprocessing_config=PreprocessingConfig(),
+    )
+
+    assert result["duplicates_removed"] == 1
+    assert (
+        result["train_rows"] + result["test_rows"] == 12 - result["duplicates_removed"]
+    )
+    assert len(df) == 12
+
+
+def test_build_one_hot_encoder():
+    encoder = build_encoder(EncodingConfig(categorical_strategy="one_hot"))
+
+    assert isinstance(encoder, OneHotEncoder)
+    assert encoder.handle_unknown == "ignore"
+
+
+def test_build_ordinal_encoder():
+    encoder = build_encoder(EncodingConfig(categorical_strategy="ordinal"))
+
+    assert isinstance(encoder, OrdinalEncoder)
+    assert encoder.handle_unknown == "use_encoded_value"
+    assert encoder.unknown_value == -1
+
+
+def test_training_with_ordinal_encoding():
+    from schemas.preprocessing import PreprocessingConfig
+    from training import train_baseline_model
+
+    df = pd.DataFrame(
+        {
+            "age": [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75],
+            "city": [
+                "Delhi",
+                "Mumbai",
+                "Pune",
+                "Delhi",
+                "Mumbai",
+                "Pune",
+                "Delhi",
+                "Mumbai",
+                "Pune",
+                "Delhi",
+                "Mumbai",
+                "Pune",
+            ],
+            "target": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+        }
+    )
+
+    config = PreprocessingConfig(
+        duplicates={"remove": False},
+        encoding={"categorical_strategy": "ordinal"},
+    )
+
+    result = train_baseline_model(
+        df=df,
+        target_column="target",
+        task_type="classification",
+        preprocessing_config=config,
+    )
+
+    assert result["task_type"] == "classification"
+    assert "accuracy" in result["metrics"]
+
+
+def test_build_standard_scaler():
+    scaler = build_scaler(ScalingConfig(numeric_strategy="standard"))
+
+    assert isinstance(scaler, StandardScaler)
+
+
+def test_build_minmax_scaler():
+    scaler = build_scaler(ScalingConfig(numeric_strategy="minmax"))
+
+    assert isinstance(scaler, MinMaxScaler)
+
+
+def test_build_no_scaler():
+    scaler = build_scaler(ScalingConfig(numeric_strategy="none"))
+
+    assert scaler == "passthrough"
+
+
+def test_training_with_minmax_scaling():
+    from schemas.preprocessing import PreprocessingConfig
+    from training import train_baseline_model
+
+    df = pd.DataFrame(
+        {
+            "age": [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75],
+            "salary": [
+                20000,
+                25000,
+                30000,
+                35000,
+                40000,
+                45000,
+                50000,
+                55000,
+                60000,
+                65000,
+                70000,
+                75000,
+            ],
+            "target": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+        }
+    )
+
+    config = PreprocessingConfig(
+        duplicates={"remove": False},
+        scaling={"numeric_strategy": "minmax"},
+    )
+
+    result = train_baseline_model(
+        df=df,
+        target_column="target",
+        task_type="classification",
+        preprocessing_config=config,
+    )
+
+    assert result["task_type"] == "classification"
+    assert "accuracy" in result["metrics"]
+
+
+import numpy as np
+from preprocessing import IQRClipper
+
+
+def test_iqr_clipper_caps_extreme_values():
+    X = np.array([[1], [2], [3], [4], [5], [100]])
+
+    clipper = IQRClipper(factor=1.5)
+    clipper.fit(X)
+
+    transformed = clipper.transform(np.array([[-100], [1000]]))
+
+    assert transformed[0][0] == clipper.lower_bounds_[0]
+    assert transformed[1][0] == clipper.upper_bounds_[0]
+
+
+from preprocessing import build_outlier_handler
+
+
+def test_outlier_handler_uses_iqr():
+    config = OutliersConfig(method="iqr", factor=2.0)
+
+    handler = build_outlier_handler(config)
+
+    assert isinstance(handler, IQRClipper)
+    assert handler.factor == 2.0
+
+
+def test_outlier_handler_disabled():
+    config = OutliersConfig(method="none")
+
+    handler = build_outlier_handler(config)
+
+    assert handler == "passthrough"
+
+
+def test_select_k_best_classification():
+    config = FeatureSelectionConfig(method="select_k_best", k=2)
+
+    selector = build_feature_selector(config, "classification")
+
+    X = np.array(
+        [
+            [1, 10, 5],
+            [2, 20, 5],
+            [3, 30, 5],
+            [4, 40, 5],
+            [5, 50, 5],
+            [6, 60, 5],
+        ]
+    )
+    y = np.array([0, 0, 0, 1, 1, 1])
+
+    selector.fit(X, y)
+    transformed = selector.transform(X)
+
+    assert transformed.shape[1] == 2
+
+
+def test_select_k_best_regression():
+    config = FeatureSelectionConfig(method="select_k_best", k=2)
+
+    selector = build_feature_selector(config, "regression")
+
+    X = np.array(
+        [
+            [1, 10, 5],
+            [2, 20, 5],
+            [3, 30, 5],
+            [4, 40, 5],
+            [5, 50, 5],
+            [6, 60, 5],
+        ]
+    )
+    y = np.array([2, 4, 6, 8, 10, 12])
+
+    selector.fit(X, y)
+    transformed = selector.transform(X)
+
+    assert transformed.shape[1] == 2
+
+
+def test_select_k_best_caps_k_to_available_features():
+    config = FeatureSelectionConfig(method="select_k_best", k=10)
+
+    selector = build_feature_selector(config, "classification")
+
+    X = np.array(
+        [
+            [1, 10],
+            [2, 20],
+            [3, 30],
+            [4, 40],
+            [5, 50],
+            [6, 60],
+        ]
+    )
+    y = np.array([0, 0, 0, 1, 1, 1])
+
+    selector.fit(X, y)
+    transformed = selector.transform(X)
+
+    assert transformed.shape[1] == 2
+
+
+def test_variance_feature_selection_removes_constant_features():
+    config = FeatureSelectionConfig(method="variance")
+
+    selector = build_feature_selector(config, "classification")
+
+    X = np.array(
+        [
+            [1, 10, 5],
+            [2, 20, 5],
+            [3, 30, 5],
+            [4, 40, 5],
+            [5, 50, 5],
+        ]
+    )
+
+    selector.fit(X)
+    transformed = selector.transform(X)
+
+    assert transformed.shape[1] == 2
+
+
+def test_train_with_combined_preprocessing():
+    df = pd.DataFrame(
+        {
+            "age": [
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31,
+                32,
+                33,
+                34,
+                35,
+                36,
+                37,
+                38,
+                39,
+            ],
+            "salary": [
+                30000,
+                32000,
+                34000,
+                36000,
+                38000,
+                40000,
+                42000,
+                44000,
+                46000,
+                48000,
+                50000,
+                52000,
+                54000,
+                56000,
+                58000,
+                60000,
+                62000,
+                64000,
+                66000,
+                1000000,
+            ],
+            "city": ["A", "B", "A", "C", "B"] * 4,
+            "purchased": [0, 1] * 10,
+        }
+    )
+
+    df.loc[0, "age"] = np.nan
+    df.loc[1, "city"] = np.nan
+
+    config = PreprocessingConfig(
+        missing_values=MissingValuesConfig(
+            numeric_strategy="median",
+            categorical_strategy="most_frequent",
+        ),
+        duplicates=DuplicatesConfig(remove=True),
+        encoding=EncodingConfig(categorical_strategy="one_hot"),
+        scaling=ScalingConfig(numeric_strategy="minmax"),
+        outliers=OutliersConfig(method="iqr", factor=1.5),
+        feature_selection=FeatureSelectionConfig(
+            method="select_k_best",
+            k=2,
+        ),
+    )
+
+    result = train_baseline_model(
+        df=df,
+        target_column="purchased",
+        task_type="classification",
+        preprocessing_config=config,
+    )
+
+    assert result["task_type"] == "classification"
+    assert result["train_rows"] + result["test_rows"] == 20
+    assert "accuracy" in result["metrics"]
+    assert result["duplicates_removed"] == 0
+
+
+def test_train_endpoint_with_custom_preprocessing():
+    preprocessing = {
+        "missing_values": {
+            "numeric_strategy": "mean",
+            "categorical_strategy": "most_frequent",
+        },
+        "duplicates": {"remove": True},
+        "encoding": {"categorical_strategy": "one_hot"},
+        "scaling": {"numeric_strategy": "minmax"},
+        "outliers": {"method": "iqr", "factor": 1.5},
+        "feature_selection": {"method": "select_k_best", "k": 2},
+    }
+
+    response = client.post(
+        "/api/models/train",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "test_size": "0.2",
+            "preprocessing": json.dumps(preprocessing),
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["model"] == "Logistic Regression"
+    assert "accuracy" in result["metrics"]
+
+
+def test_train_endpoint_rejects_invalid_preprocessing():
+    preprocessing = {
+        "encoding": {
+            "categorical_strategy": "invalid_strategy",
+        }
+    }
+
+    response = client.post(
+        "/api/models/train",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "preprocessing": json.dumps(preprocessing),
+        },
+    )
+
+    assert response.status_code == 422
+
+
+from datetime import UTC, datetime
+
+
+def test_experiment_detail_returns_preprocessing_config(monkeypatch):
+    preprocessing_config = {
+        "missing_values": {
+            "numeric_strategy": "mean",
+            "categorical_strategy": "most_frequent",
+            "numeric_fill_value": 0,
+            "categorical_fill_value": "Unknown",
+        },
+        "duplicates": {"remove": True},
+        "encoding": {"categorical_strategy": "one_hot"},
+        "scaling": {"numeric_strategy": "minmax"},
+        "outliers": {"method": "iqr", "factor": 1.5},
+        "feature_selection": {"method": "select_k_best", "k": 2},
+    }
+
+    experiment = {
+        "_id": "test-experiment-id",
+        "dataset_id": "test-dataset-id",
+        "dataset_filename": "customers.csv",
+        "task_type": "classification",
+        "model": "Logistic Regression",
+        "target_column": "purchased",
+        "test_size": 0.2,
+        "random_state": 42,
+        "train_rows": 16,
+        "test_rows": 4,
+        "feature_count": 2,
+        "metrics": {"accuracy": 0.75},
+        "preprocessing_config": preprocessing_config,
+        "duplicates_removed": 2,
+        "created_at": datetime.now(UTC),
+    }
+
+    monkeypatch.setattr(
+        "routes.experiments.get_user_experiment",
+        lambda experiment_id, user_id: experiment,
+    )
+
+    response = client.get("/api/experiments/test-experiment-id")
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["preprocessing_config"] == preprocessing_config
+    assert result["duplicates_removed"] == 2
+
+
+def test_train_endpoint_saves_preprocessing_config(monkeypatch):
+    preprocessing = {
+        "missing_values": {
+            "numeric_strategy": "mean",
+            "categorical_strategy": "most_frequent",
+        },
+        "duplicates": {"remove": True},
+        "encoding": {"categorical_strategy": "one_hot"},
+        "scaling": {"numeric_strategy": "minmax"},
+        "outliers": {"method": "iqr", "factor": 1.5},
+        "feature_selection": {"method": "select_k_best", "k": 2},
+    }
+
+    saved_experiment = {}
+
+    monkeypatch.setattr(
+        "routes.models.save_experiment",
+        lambda experiment: saved_experiment.update(experiment),
+    )
+
+    response = client.post(
+        "/api/models/train",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "test_size": "0.2",
+            "preprocessing": json.dumps(preprocessing),
+        },
+    )
+
+    assert response.status_code == 200
+    assert saved_experiment["preprocessing_config"]["encoding"] == {
+        "categorical_strategy": "one_hot"
+    }
+    assert saved_experiment["preprocessing_config"]["scaling"] == {
+        "numeric_strategy": "minmax"
+    }
+    assert saved_experiment["preprocessing_config"]["feature_selection"] == {
+        "method": "select_k_best",
+        "k": 2,
+    }
+    assert "duplicates_removed" in saved_experiment
+
+
+def test_training_drops_all_null_and_constant_features():
+    df = pd.DataFrame(
+        {
+            "age": list(range(20, 40)),
+            "all_null": [None] * 20,
+            "constant": [5] * 20,
+            "purchased": [i % 2 for i in range(20)],
+        }
+    )
+
+    result = train_baseline_model(
+        df=df,
+        target_column="purchased",
+        task_type="classification",
+        preprocessing_config=PreprocessingConfig(),
+    )
+
+    assert result["feature_count"] == 1
+    assert result["train_rows"] + result["test_rows"] == 20
+
+
+def test_training_handles_unseen_categories():
+    df = pd.DataFrame(
+        {
+            "category": ["A"] * 15 + ["B"] * 4 + ["C"],
+            "value": list(range(20)),
+            "target": [i % 2 for i in range(20)],
+        }
+    )
+
+    result = train_baseline_model(
+        df=df,
+        target_column="target",
+        task_type="classification",
+        preprocessing_config=PreprocessingConfig(),
+    )
+
+    assert result["train_rows"] + result["test_rows"] == 20
+    assert result["feature_count"] > 0
+    assert result["metrics"]["accuracy"] is not None
+
+
+def test_iqr_clipper_handles_zero_iqr():
+    from preprocessing import IQRClipper
+
+    X = np.array(
+        [
+            [5],
+            [5],
+            [5],
+            [5],
+            [5],
+            [100],
+        ]
+    )
+
+    clipper = IQRClipper(factor=1.5)
+    clipper.fit(X)
+    transformed = clipper.transform(X)
+
+    assert np.isfinite(transformed).all()
+    assert transformed.shape == X.shape
+
+
+def test_training_preserves_duplicates_when_disabled():
+    df = pd.DataFrame(
+        {
+            "age": [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 30],
+            "target": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0],
+        }
+    )
+
+    config = PreprocessingConfig(duplicates=DuplicatesConfig(remove=False))
+
+    result = train_baseline_model(
+        df=df,
+        target_column="target",
+        task_type="classification",
+        preprocessing_config=config,
+    )
+
+    assert result["duplicates_removed"] == 0
+    assert result["train_rows"] + result["test_rows"] == 12
+
+
+def test_tune_endpoint_grid_search_saves_experiment(monkeypatch):
+    saved_experiment = {}
+
+    monkeypatch.setattr(
+        "routes.models.save_experiment",
+        lambda experiment: saved_experiment.update(experiment),
+    )
+
+    tuning = {
+        "model_type": "logistic_regression",
+        "search_method": "grid",
+        "param_grid": {
+            "model__C": [0.1, 1.0, 10.0],
+        },
+        "cv": 3,
+        "scoring": "accuracy",
+    }
+
+    response = client.post(
+        "/api/models/tune",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "test_size": "0.2",
+            "tuning": json.dumps(tuning),
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["model"] == "Logistic Regression"
+    assert result["search_method"] == "grid"
+    assert result["cv"] == 3
+    assert result["scoring"] == "accuracy"
+    assert "model__C" in result["best_params"]
+    assert isinstance(result["best_cv_score"], float)
+    assert "accuracy" in result["metrics"]
+
+    assert saved_experiment["model_type"] == "logistic_regression"
+    assert saved_experiment["search_method"] == "grid"
+    assert saved_experiment["best_params"] == result["best_params"]
+    assert saved_experiment["best_cv_score"] == result["best_cv_score"]
+    assert "preprocessing_config" in saved_experiment
+    assert "tuning_config" in saved_experiment
+
+
+def test_tune_endpoint_randomized_search_regression(monkeypatch):
+    monkeypatch.setattr(
+        "routes.models.save_experiment",
+        lambda experiment: None,
+    )
+
+    tuning = {
+        "model_type": "random_forest_regressor",
+        "search_method": "randomized",
+        "param_grid": {
+            "model__n_estimators": [10, 20],
+            "model__max_depth": [None, 3, 5],
+        },
+        "cv": 3,
+        "n_iter": 4,
+        "scoring": "auto",
+        "random_state": 42,
+    }
+
+    response = client.post(
+        "/api/models/tune",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "salary",
+            "task_type": "regression",
+            "test_size": "0.2",
+            "tuning": json.dumps(tuning),
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["model"] == "Random Forest Regressor"
+    assert result["search_method"] == "randomized"
+    assert result["scoring"] == "neg_root_mean_squared_error"
+    assert result["best_cv_score"] <= 0
+    assert "mae" in result["metrics"]
+    assert "rmse" in result["metrics"]
+    assert "r2" in result["metrics"]
+
+
+def test_tune_endpoint_rejects_incompatible_model():
+    tuning = {
+        "model_type": "random_forest_regressor",
+        "search_method": "grid",
+        "param_grid": {
+            "model__n_estimators": [10, 20],
+        },
+    }
+
+    response = client.post(
+        "/api/models/tune",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "tuning": json.dumps(tuning),
+        },
+    )
+
+    assert response.status_code == 400
+    assert "not compatible" in response.json()["detail"]
+
+
+def test_tune_endpoint_rejects_unsupported_hyperparameter():
+    tuning = {
+        "model_type": "logistic_regression",
+        "search_method": "grid",
+        "param_grid": {
+            "model__n_estimators": [10, 20],
+        },
+    }
+
+    response = client.post(
+        "/api/models/tune",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "tuning": json.dumps(tuning),
+        },
+    )
+
+    assert response.status_code == 400
+    assert "not supported" in response.json()["detail"]
+
+
+def test_tune_endpoint_rejects_invalid_cv():
+    tuning = {
+        "model_type": "logistic_regression",
+        "search_method": "grid",
+        "param_grid": {
+            "model__C": [0.1, 1.0],
+        },
+        "cv": 6,
+    }
+
+    response = client.post(
+        "/api/models/tune",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "tuning": json.dumps(tuning),
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_tune_endpoint_rejects_oversized_search_space():
+    tuning = {
+        "model_type": "logistic_regression",
+        "search_method": "grid",
+        "param_grid": {
+            "model__C": [value / 10 for value in range(1, 1002)],
+        },
+        "cv": 3,
+    }
+
+    response = client.post(
+        "/api/models/tune",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "tuning": json.dumps(tuning),
+        },
+    )
+
+    assert response.status_code == 400
+    assert "too large" in response.json()["detail"]

@@ -6,8 +6,12 @@ import pandas as pd
 from auth import require_auth
 from database import get_user_dataset, save_experiment
 from fastapi import APIRouter, Depends, Form, HTTPException
+from pydantic import ValidationError
+from schemas.preprocessing import PreprocessingConfig
+from schemas.tuning import TuningConfig
 from storage import download_file
 from training import train_baseline_model
+from tuning import tune_model
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 
@@ -18,8 +22,20 @@ async def train_model(
     target_column: str = Form(...),
     task_type: str = Form(...),
     test_size: float = Form(0.2),
+    preprocessing: str | None = Form(None),
     user_id: str = Depends(require_auth),
 ):
+    try:
+        preprocessing_config = (
+            PreprocessingConfig.model_validate_json(preprocessing)
+            if preprocessing
+            else PreprocessingConfig()
+        )
+    except ValidationError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=error.errors(),
+        ) from error
     dataset = get_user_dataset(dataset_id, user_id)
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
@@ -28,13 +44,16 @@ async def train_model(
         content = download_file(dataset["storage_key"])
         df = pd.read_csv(io.BytesIO(content))
     except Exception as error:
-        raise HTTPException(status_code=500, detail="Unable to retrieve dataset file.") from error
+        raise HTTPException(
+            status_code=500, detail="Unable to retrieve dataset file."
+        ) from error
 
     result = train_baseline_model(
         df=df,
         target_column=target_column,
         task_type=task_type,
         test_size=test_size,
+        preprocessing_config=preprocessing_config,
     )
 
     experiment_id = str(uuid4())
@@ -52,6 +71,8 @@ async def train_model(
         "train_rows": result["train_rows"],
         "test_rows": result["test_rows"],
         "feature_count": result["feature_count"],
+        "preprocessing_config": preprocessing_config.model_dump(),
+        "duplicates_removed": result["duplicates_removed"],
         "metrics": result["metrics"],
         "created_at": created_at,
     }
@@ -59,10 +80,110 @@ async def train_model(
     try:
         save_experiment(experiment)
     except Exception as error:
-        raise HTTPException(status_code=500, detail="Model trained, but unable to save experiment.") from error
+        raise HTTPException(
+            status_code=500, detail="Model trained, but unable to save experiment."
+        ) from error
 
     return {
         "message": "Model trained successfully.",
+        "experiment_id": experiment_id,
+        "created_at": created_at.isoformat(),
+        **result,
+    }
+
+
+@router.post("/tune")
+async def tune_model_endpoint(
+    dataset_id: str = Form(...),
+    target_column: str = Form(...),
+    task_type: str = Form(...),
+    test_size: float = Form(0.2),
+    preprocessing: str | None = Form(None),
+    tuning: str = Form(...),
+    user_id: str = Depends(require_auth),
+):
+    try:
+        preprocessing_config = (
+            PreprocessingConfig.model_validate_json(preprocessing)
+            if preprocessing
+            else PreprocessingConfig()
+        )
+        tuning_config = TuningConfig.model_validate_json(tuning)
+    except ValidationError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=error.errors(),
+        ) from error
+
+    dataset = get_user_dataset(dataset_id, user_id)
+
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    try:
+        content = download_file(dataset["storage_key"])
+        df = pd.read_csv(io.BytesIO(content))
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve dataset file.",
+        ) from error
+
+    try:
+        result = tune_model(
+            df=df,
+            target_column=target_column,
+            task_type=task_type,
+            test_size=test_size,
+            preprocessing_config=preprocessing_config,
+            **tuning_config.model_dump()
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        ) from error
+
+    experiment_id = str(uuid4())
+    created_at = datetime.now(UTC)
+
+    experiment = {
+        "_id": experiment_id,
+        "user_id": user_id,
+        "dataset_id": dataset_id,
+        "dataset_filename": dataset["filename"],
+        "task_type": result["task_type"],
+        "model": result["model"],
+        "model_type": result["model_type"],
+        "target_column": result["target_column"],
+        "test_size": test_size,
+        "random_state": tuning_config.random_state,
+        "train_rows": result["train_rows"],
+        "test_rows": result["test_rows"],
+        "feature_count": result["feature_count"],
+        "preprocessing_config": preprocessing_config.model_dump(),
+        "duplicates_removed": result["duplicates_removed"],
+        "search_method": result["search_method"],
+        "cv": result["cv"],
+        "scoring": result["scoring"],
+        "best_params": result["best_params"],
+        "best_cv_score": result["best_cv_score"],
+        "search_duration": result["search_duration"],
+        "tuning_config": tuning_config.model_dump(),
+        "metrics": result["metrics"],
+        "created_at": created_at,
+    }
+
+    try:
+        save_experiment(experiment)
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Model tuned, but unable to save experiment.",
+        ) from error
+
+    return {
+        "message": "Model tuned successfully.",
         "experiment_id": experiment_id,
         "created_at": created_at.isoformat(),
         **result,

@@ -63,3 +63,16 @@ export function trainModel(getToken, fields) {
         body: formData,
     });
 }
+
+export function tuneModel(getToken, fields) {
+    const formData = new FormData();
+
+    Object.entries(fields).forEach(([key, value]) => {
+        formData.append(key, value);
+    });
+
+    return authorizedRequest(getToken, "/api/models/tune", {
+        method: "POST",
+        body: formData,
+    });
+}

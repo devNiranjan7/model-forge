@@ -5,7 +5,8 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 export default function ExperimentWorkspace({ comparisonRef, state, actions }) {
     const {
         filteredExperiments, sortedExperiments, experiments, activeDatasetId,
-        isLoadingExperiments, experimentsError, isLoadingExperimentDetails,
+        isLoadingExperiments, experimentsError, experimentSelectionError,
+        isLoadingExperimentDetails,
         experimentDetailsError, deletingExperimentId, selectedExperimentIds,
         activeExperimentFilterCount, isComparisonActive, selectedExperiments,
         availableComparisonMetrics, selectedComparisonMetric, primaryMetric,
@@ -68,6 +69,14 @@ export default function ExperimentWorkspace({ comparisonRef, state, actions }) {
                             Track your previous training runs and compare their
                             results.
                         </p>
+                        {experimentSelectionError && (
+                            <p
+                                role="alert"
+                                className="mt-3 text-sm text-red-500"
+                            >
+                                {experimentSelectionError}
+                            </p>
+                        )}
                         {isLoadingExperiments ? (
                             <p className="mt-6 text-sm text-gray-500">
                                 Loading experiments...

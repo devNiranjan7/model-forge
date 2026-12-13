@@ -18,11 +18,11 @@ import {
     listDatasets,
     listExperiments,
     trainModel,
+    tuneModel,
 } from "../../lib/api.js";
-import {
-    useAuth,
-} from "@clerk/nextjs";
-
+import { useAuth } from "@clerk/nextjs";
+import TuningPanel from "./components/TuningPanel.js";
+import { DEFAULT_PARAM_GRIDS, TUNING_MODELS } from "../../lib/tuning.js";
 
 export default function Home() {
     const { getToken, isLoaded, isSignedIn } = useAuth();
@@ -34,6 +34,31 @@ export default function Home() {
     const [taskType, setTaskType] = useState("classification");
     const [targetColumn, setTargetColumn] = useState("");
     const [testSize, setTestSize] = useState("0.2");
+    const [preprocessingConfig, setPreprocessingConfig] = useState({
+        missing_values: {
+            numeric_strategy: "median",
+            categorical_strategy: "most_frequent",
+            numeric_fill_value: 0,
+            categorical_fill_value: "Unknown",
+        },
+        duplicates: {
+            remove: true,
+        },
+        encoding: {
+            categorical_strategy: "one_hot",
+        },
+        scaling: {
+            numeric_strategy: "standard",
+        },
+        outliers: {
+            method: "none",
+            factor: 1.5,
+        },
+        feature_selection: {
+            method: "none",
+            k: 10,
+        },
+    });
     const [isTraining, setIsTraining] = useState(false);
     const [trainingError, setTrainingError] = useState("");
     const [savedDatasets, setSavedDatasets] = useState([]);
@@ -45,6 +70,8 @@ export default function Home() {
     const [experiments, setExperiments] = useState([]);
     const [isLoadingExperiments, setIsLoadingExperiments] = useState(false);
     const [experimentsError, setExperimentsError] = useState("");
+    const [experimentSelectionError, setExperimentSelectionError] =
+        useState("");
     const [selectedExperiment, setSelectedExperiment] = useState(null);
     const [isLoadingExperimentDetails, setIsLoadingExperimentDetails] =
         useState(false);
@@ -63,9 +90,37 @@ export default function Home() {
     const [draftTargetFilter, setDraftTargetFilter] = useState("all");
     const [draftTaskFilter, setDraftTaskFilter] = useState("all");
     const [draftExperimentSort, setDraftExperimentSort] = useState("newest");
+    const [trainingMode, setTrainingMode] = useState("baseline");
+    const [tuningResult, setTuningResult] = useState(null);
+    const [isTuning, setIsTuning] = useState(false);
+    const [tuningError, setTuningError] = useState("");
+    const [tuningConfig, setTuningConfig] = useState({
+        model_type: "logistic_regression",
+        search_method: "randomized",
+        param_grid: {
+            model__C: [0.1, 1, 10],
+        },
+        cv: 5,
+        n_iter: 20,
+        scoring: "auto",
+        random_state: 42,
+    });
 
     const analysisRef = useRef(null);
     const comparisonRef = useRef(null);
+
+    useEffect(() => {
+        const firstModel = TUNING_MODELS[taskType][0].value;
+
+        setTuningConfig((current) => ({
+            ...current,
+            model_type: firstModel,
+            param_grid: DEFAULT_PARAM_GRIDS[firstModel],
+        }));
+
+        setTuningResult(null);
+        setTuningError("");
+    }, [taskType]);
 
     const filteredExperiments = activeDatasetId
         ? experiments.filter((experiment) => {
@@ -213,14 +268,16 @@ export default function Home() {
                 : categoricalColumns[0]
         ] || [];
 
-    const effectiveSelectedHistogram =
-        histogramColumns.includes(selectedHistogram)
-            ? selectedHistogram
-            : histogramColumns[0] || "";
-    const effectiveSelectedCategory =
-        categoricalColumns.includes(selectedCategory)
-            ? selectedCategory
-            : categoricalColumns[0] || "";
+    const effectiveSelectedHistogram = histogramColumns.includes(
+        selectedHistogram,
+    )
+        ? selectedHistogram
+        : histogramColumns[0] || "";
+    const effectiveSelectedCategory = categoricalColumns.includes(
+        selectedCategory,
+    )
+        ? selectedCategory
+        : categoricalColumns[0] || "";
 
     const overviewCards = [
         {
@@ -257,6 +314,7 @@ export default function Home() {
         setDataset(data);
         setActiveDatasetId(data.dataset_id);
         setSelectedExperimentIds([]);
+        setExperimentSelectionError("");
         setIsComparisonActive(false);
         setTrainingResult(null);
         setTrainingError("");
@@ -276,6 +334,7 @@ export default function Home() {
             setDataset(data);
             setActiveDatasetId(data.dataset_id);
             setSelectedExperimentIds([]);
+            setExperimentSelectionError("");
             setIsComparisonActive(false);
             setSelectedFile(null);
             setTrainingResult(null);
@@ -306,6 +365,7 @@ export default function Home() {
                 target_column: targetColumn,
                 task_type: taskType,
                 test_size: testSize,
+                preprocessing: JSON.stringify(preprocessingConfig),
             });
             setTrainingResult(data);
             await fetchExperiments();
@@ -317,6 +377,36 @@ export default function Home() {
             );
         } finally {
             setIsTraining(false);
+        }
+    }
+
+    async function handleTuneModel() {
+        if (!activeDatasetId || !targetColumn || isTuning) {
+            return;
+        }
+        setIsTuning(true);
+        setTuningError("");
+        setTuningResult(null);
+        try {
+            const data = await tuneModel(getToken, {
+                dataset_id: activeDatasetId,
+                target_column: targetColumn,
+                task_type: taskType,
+                test_size: testSize,
+                preprocessing: JSON.stringify(preprocessingConfig),
+                tuning: JSON.stringify(tuningConfig),
+            });
+
+            setTuningResult(data);
+            await fetchExperiments();
+        } catch (error) {
+            setTuningError(
+                error instanceof Error
+                    ? error.message
+                    : "Something went wrong while tuning the model.",
+            );
+        } finally {
+            setIsTuning(false);
         }
     }
 
@@ -393,6 +483,7 @@ export default function Home() {
                 setDataset(null);
                 setActiveDatasetId(null);
                 setSelectedExperimentIds([]);
+                setExperimentSelectionError("");
                 setIsComparisonActive(false);
                 setSelectedFile(null);
                 setTrainingResult(null);
@@ -408,30 +499,35 @@ export default function Home() {
     }
 
     function toggleExperimentSelection(experiment) {
-        setSelectedExperimentIds((prev) => {
-            const isSelected = prev.includes(experiment.experiment_id);
-            if (isSelected) {
-                return prev.filter((id) => id !== experiment.experiment_id);
-            }
-            if (prev.length >= 4) {
-                setExperimentsError(
-                    "You can compare a maximum of 4 experiments.",
-                );
-                return prev;
-            }
-            if (
-                prev.length > 0 &&
-                experiments.find((item) => item.experiment_id === prev[0])
-                    ?.task_type !== experiment.task_type
-            ) {
-                setExperimentsError(
-                    "Please select experiments with the same task type.",
-                );
-                return prev;
-            }
-            setExperimentsError("");
-            return [...prev, experiment.experiment_id];
-        });
+        const isSelected = selectedExperimentIds.includes(
+            experiment.experiment_id,
+        );
+        if (isSelected) {
+            setSelectedExperimentIds((prev) =>
+                prev.filter((id) => id !== experiment.experiment_id),
+            );
+            setExperimentSelectionError("");
+            return;
+        }
+        if (selectedExperimentIds.length >= 4) {
+            setExperimentSelectionError(
+                "You can compare a maximum of 4 experiments.",
+            );
+            return;
+        }
+        if (
+            selectedExperimentIds.length > 0 &&
+            experiments.find(
+                (item) => item.experiment_id === selectedExperimentIds[0],
+            )?.task_type !== experiment.task_type
+        ) {
+            setExperimentSelectionError(
+                "Please select experiments with the same task type.",
+            );
+            return;
+        }
+        setExperimentSelectionError("");
+        setSelectedExperimentIds((prev) => [...prev, experiment.experiment_id]);
     }
 
     function isBetterMetric(metric, value, bestValue) {
@@ -509,12 +605,7 @@ export default function Home() {
         }
         fetchSavedDatasets();
         fetchExperiments();
-    }, [
-        isLoaded,
-        isSignedIn,
-        fetchSavedDatasets,
-        fetchExperiments,
-    ]);
+    }, [isLoaded, isSignedIn, fetchSavedDatasets, fetchExperiments]);
 
     useEffect(() => {
         if (!selectedExperiment) return;
@@ -614,6 +705,8 @@ export default function Home() {
                     targetColumn={targetColumn}
                     taskType={taskType}
                     testSize={testSize}
+                    preprocessingConfig={preprocessingConfig}
+                    onPreprocessingConfigChange={setPreprocessingConfig}
                     isTraining={isTraining}
                     trainingError={trainingError}
                     trainingResult={trainingResult}
@@ -622,21 +715,51 @@ export default function Home() {
                     onTestSizeChange={setTestSize}
                     onTrain={handleTrainModel}
                 />
+                <TuningPanel
+                    taskType={taskType}
+                    tuningConfig={tuningConfig}
+                    onTuningConfigChange={setTuningConfig}
+                    isTuning={isTuning}
+                    tuningError={tuningError}
+                    tuningResult={tuningResult}
+                    onTune={handleTuneModel}
+                />
                 <ExperimentWorkspace
                     comparisonRef={comparisonRef}
                     state={{
-                        filteredExperiments, sortedExperiments, experiments, activeDatasetId,
-                        isLoadingExperiments, experimentsError, isLoadingExperimentDetails,
-                        experimentDetailsError, deletingExperimentId, selectedExperimentIds,
-                        activeExperimentFilterCount, isComparisonActive, selectedExperiments,
-                        availableComparisonMetrics, selectedComparisonMetric, primaryMetric,
-                        comparisonChartData, bestExperiments, bestMetricValue,
+                        filteredExperiments,
+                        sortedExperiments,
+                        experiments,
+                        activeDatasetId,
+                        isLoadingExperiments,
+                        experimentsError,
+                        experimentSelectionError,
+                        isLoadingExperimentDetails,
+                        experimentDetailsError,
+                        deletingExperimentId,
+                        selectedExperimentIds,
+                        activeExperimentFilterCount,
+                        isComparisonActive,
+                        selectedExperiments,
+                        availableComparisonMetrics,
+                        selectedComparisonMetric,
+                        primaryMetric,
+                        comparisonChartData,
+                        bestExperiments,
+                        bestMetricValue,
                     }}
                     actions={{
-                        openFilterModal, resetAppliedExperimentFilters,
-                        toggleExperimentSelection, fetchExperimentDetails, handleDeleteExperiment,
-                        setSelectedExperimentIds, setIsComparisonActive, setSelectedComparisonMetric,
-                        isBetterMetric, getMetricDirection, getMetricImprovement,
+                        openFilterModal,
+                        resetAppliedExperimentFilters,
+                        toggleExperimentSelection,
+                        fetchExperimentDetails,
+                        handleDeleteExperiment,
+                        setSelectedExperimentIds,
+                        setIsComparisonActive,
+                        setSelectedComparisonMetric,
+                        isBetterMetric,
+                        getMetricDirection,
+                        getMetricImprovement,
                     }}
                 />
                 <footer className="pb-4 pt-10 text-center text-xs text-(--muted)">
@@ -647,9 +770,22 @@ export default function Home() {
                     isFilterModalOpen={isFilterModalOpen}
                     onCloseExperiment={() => setSelectedExperiment(null)}
                     onCloseFilter={closeFilterModal}
-                    draftFilters={{ draftModelFilter, draftTargetFilter, draftTaskFilter, draftExperimentSort }}
-                    onDraftFiltersChange={{ setDraftModelFilter, setDraftTargetFilter, setDraftTaskFilter, setDraftExperimentSort }}
-                    available={{ availableExperimentModels, availableExperimentTargets }}
+                    draftFilters={{
+                        draftModelFilter,
+                        draftTargetFilter,
+                        draftTaskFilter,
+                        draftExperimentSort,
+                    }}
+                    onDraftFiltersChange={{
+                        setDraftModelFilter,
+                        setDraftTargetFilter,
+                        setDraftTaskFilter,
+                        setDraftExperimentSort,
+                    }}
+                    available={{
+                        availableExperimentModels,
+                        availableExperimentTargets,
+                    }}
                     onResetDraft={resetExperimentFilters}
                     onApply={applyExperimentFilters}
                 />

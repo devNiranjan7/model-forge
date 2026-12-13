@@ -20,6 +20,12 @@ async def list_experiments(user_id: str = Depends(require_auth)):
                 "dataset_filename": experiment["dataset_filename"],
                 "task_type": experiment["task_type"],
                 "model": experiment["model"],
+                "model_type": experiment.get("model_type"),
+                "search_method": experiment.get("search_method"),
+                "cv": experiment.get("cv"),
+                "scoring": experiment.get("scoring"),
+                "best_cv_score": experiment.get("best_cv_score"),
+                "search_duration": experiment.get("search_duration"),
                 "target_column": experiment["target_column"],
                 "test_size": experiment["test_size"],
                 "random_state": experiment["random_state"],
@@ -27,7 +33,11 @@ async def list_experiments(user_id: str = Depends(require_auth)):
                 "test_rows": experiment["test_rows"],
                 "feature_count": experiment["feature_count"],
                 "metrics": experiment["metrics"],
-                "created_at": experiment["created_at"].isoformat() if experiment.get("created_at") else None,
+                "created_at": (
+                    experiment["created_at"].isoformat()
+                    if experiment.get("created_at")
+                    else None
+                ),
             }
             for experiment in experiments
         ]
@@ -45,14 +55,28 @@ async def get_experiment(experiment_id: str, user_id: str = Depends(require_auth
         "dataset_filename": experiment["dataset_filename"],
         "task_type": experiment["task_type"],
         "model": experiment["model"],
+        "model_type": experiment.get("model_type"),
+        "search_method": experiment.get("search_method"),
+        "cv": experiment.get("cv"),
+        "scoring": experiment.get("scoring"),
+        "best_params": experiment.get("best_params"),
+        "best_cv_score": experiment.get("best_cv_score"),
+        "search_duration": experiment.get("search_duration"),
+        "tuning_config": experiment.get("tuning_config"),
         "target_column": experiment["target_column"],
         "test_size": experiment["test_size"],
         "random_state": experiment["random_state"],
         "train_rows": experiment["train_rows"],
         "test_rows": experiment["test_rows"],
         "feature_count": experiment["feature_count"],
+        "preprocessing_config": experiment.get("preprocessing_config"),
+        "duplicates_removed": experiment.get("duplicates_removed", 0),
         "metrics": experiment["metrics"],
-        "created_at": experiment["created_at"].isoformat() if experiment.get("created_at") else None,
+        "created_at": (
+            experiment["created_at"].isoformat()
+            if experiment.get("created_at")
+            else None
+        ),
     }
 
 
@@ -61,4 +85,7 @@ async def delete_experiment(experiment_id: str, user_id: str = Depends(require_a
     result = delete_user_experiment(experiment_id, user_id)
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Experiment not found.")
-    return {"message": "Experiment deleted successfully.", "experiment_id": experiment_id}
+    return {
+        "message": "Experiment deleted successfully.",
+        "experiment_id": experiment_id,
+    }
