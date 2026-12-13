@@ -42,7 +42,7 @@ model-forge/
 - Numerical summary statistics
 - Data-quality warnings
 
-### Phase 3: Baseline ML Training
+### Phase 3: ML Training & Persistent Dataset Management
 
 - Train baseline classification and regression models
 - Logistic Regression for classification
@@ -56,16 +56,13 @@ model-forge/
 - Regression metrics: MAE, RMSE, and R²
 - Frontend training form and evaluation-results dashboard
 - Backend API tests
-
-### Phase 3.5: Persistent Dataset Management
-
 - Persistent dataset metadata using MongoDB
 - Private dataset file storage using Cloudflare R2
 - Upload and manage saved datasets
 - Retrieve previously uploaded datasets
 - User-specific dataset ownership
 
-### Phase 4: Experiment Tracking & Model Comparison
+### Phase 4: Experiment Tracking, Model Comparison & App Entry
 
 - Automatically save successful training experiments
 - Persistent experiment history
@@ -78,9 +75,6 @@ model-forge/
 - Filter and sort experiments
 - Track model performance improvements against a baseline
 - User-specific experiment ownership
-
-### Phase 4.5: Public Landing Page & Entry Experience
-
 - Public ModelForge landing page
 - Product overview and feature showcase
 - Responsive navigation and layout
@@ -89,18 +83,35 @@ model-forge/
 - Protected dashboard access
 - Redirect authenticated users to the dashboard
 
+### Phase 5: Data Preprocessing & Feature Engineering
+
+- Configure numeric and categorical missing-value imputation
+- Optionally remove duplicate rows
+- Choose one-hot or ordinal categorical encoding
+- Choose standard scaling, min-max scaling, or no scaling
+- Optionally clip numeric outliers using the IQR method
+- Optionally select features using variance threshold or SelectKBest
+- Apply preprocessing as part of the training pipeline
+- Save preprocessing settings and duplicate-removal counts with experiments
+
+### Phase 6: Hyperparameter Optimization
+
+- Tune classification and regression models with Grid Search or Randomized Search
+- Configure model parameters, cross-validation folds, scoring, and search iterations
+- Validate model compatibility and search-space size
+- Review the best parameters, cross-validation score, holdout metrics, and search duration
+- Save tuned runs to experiment history for filtering and comparison with other runs
+
 ## Development Status
 
 | Phase | Description | Status |
 |---|---|---|
 | 1 | Dataset Inspector Backend | Complete |
 | 2 | Dataset Inspector Frontend | Complete |
-| 3 | Baseline ML Training | Complete |
-| 3.5 | Persistent Dataset Management | Complete |
-| 4 | Experiment Tracking & Model Comparison | Complete |
-| 4.5 | Public Landing Page & Entry Experience | Complete |
-| 5 | Data Preprocessing & Feature Engineering | Upcoming |
-| 6 | Hyperparameter Optimization | Planned |
+| 3 | ML Training & Persistent Dataset Management | Complete |
+| 4 | Experiment Tracking, Model Comparison & App Entry | Complete |
+| 5 | Data Preprocessing & Feature Engineering | Complete |
+| 6 | Hyperparameter Optimization | Complete |
 | 7 | Advanced Model Evaluation & Interpretation | Planned |
 | 8 | Model Export & Prediction | Planned |
 | 9 | Product Polish & Deployment | Planned |
@@ -139,25 +150,37 @@ Open the application at:
 
 `http://localhost:3000`
 
-**Note:** Configure the required environment variables for Clerk, MongoDB, Cloudflare R2, and the frontend API URL before running the complete application. Never commit environment files containing secrets.
+Configure the frontend environment in `frontend/.env.local`:
+
+| Variable | Description |
+|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | Backend base URL, such as `http://127.0.0.1:8000` |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | Clerk sign-in route |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | Clerk sign-up route |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` | Default destination after sign-in |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` | Default destination after sign-up |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key for the frontend |
+| `CLERK_SECRET_KEY` | Clerk server-side secret key; never expose it with a `NEXT_PUBLIC_` prefix |
+
+Configure the backend environment in `backend/.env`:
+
+| Variable | Description |
+|---|---|
+| `CLERK_SECRET_KEY` | Clerk backend secret key |
+| `CLERK_AUTHORIZED_PARTIES` | Comma-separated allowed frontend origins, such as `http://localhost:3000` |
+| `CLERK_JWT_KEY` | Optional Clerk JWT verification key |
+| `MONGODB_URI` | MongoDB connection URI |
+| `MONGODB_DATABASE` | Database name; defaults to `modelforge` |
+| `R2_ACCOUNT_ID` | Cloudflare account ID |
+| `R2_ACCESS_KEY_ID` | Cloudflare R2 access key ID |
+| `R2_SECRET_ACCESS_KEY` | Cloudflare R2 secret access key |
+| `R2_BUCKET_NAME` | R2 bucket for uploaded datasets |
+| `R2_ENDPOINT_URL` | Cloudflare R2 S3-compatible endpoint |
+| `FRONTEND_ORIGINS` | Comma-separated frontend origins allowed by backend CORS |
+
+Never commit environment files containing secrets.
 
 ## Roadmap
-
-### Phase 5: Data Preprocessing & Feature Engineering
-
-- Missing-value handling strategies
-- Duplicate removal
-- Categorical encoding options
-- Feature scaling
-- Outlier handling
-- Feature selection
-
-### Phase 6: Hyperparameter Optimization
-
-- Grid Search
-- Randomized Search
-- Model parameter tuning
-- Compare tuned models with baseline experiments
 
 ### Phase 7: Advanced Model Evaluation & Interpretation
 
