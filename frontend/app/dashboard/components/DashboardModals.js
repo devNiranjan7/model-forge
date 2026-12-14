@@ -1,7 +1,12 @@
 "use client";
 
+import EvaluationPanel from "./EvaluationPanel.js";
+
 export default function DashboardModals({
     selectedExperiment,
+    experimentEvaluation,
+    isLoadingEvaluation,
+    evaluationError,
     isFilterModalOpen,
     onCloseExperiment,
     onCloseFilter,
@@ -213,6 +218,12 @@ export default function DashboardModals({
                                 ))}
                             </div>
                         </div>
+                        <EvaluationPanel
+                            evaluation={experimentEvaluation}
+                            isLoading={isLoadingEvaluation}
+                            error={evaluationError}
+                            taskType={selectedExperiment.task_type}
+                        />
                     </div>
                 </div>
             )}

@@ -15,6 +15,7 @@ import {
     deleteExperiment,
     getDataset,
     getExperiment,
+    getExperimentEvaluation,
     listDatasets,
     listExperiments,
     trainModel,
@@ -105,6 +106,9 @@ export default function Home() {
         scoring: "auto",
         random_state: 42,
     });
+    const [experimentEvaluation, setExperimentEvaluation] = useState(null);
+    const [isLoadingEvaluation, setIsLoadingEvaluation] = useState(false);
+    const [evaluationError, setEvaluationError] = useState("");
 
     const analysisRef = useRef(null);
     const comparisonRef = useRef(null);
@@ -438,10 +442,26 @@ export default function Home() {
         setIsLoadingExperimentDetails(true);
         setExperimentDetailsError("");
         setSelectedExperiment(null);
+        setExperimentEvaluation(null);
+        setIsLoadingEvaluation(true);
+        setEvaluationError("");
         try {
-            setSelectedExperiment(await getExperiment(getToken, experimentId));
+            const experiment = await getExperiment(getToken, experimentId);
+            setSelectedExperiment(experiment);
+            try {
+                const evaluation = await getExperimentEvaluation(
+                    getToken,
+                    experimentId,
+                );
+                setExperimentEvaluation(evaluation);
+            } catch (error) {
+                setEvaluationError(error.message);
+            } finally {
+                setIsLoadingEvaluation(false);
+            }
         } catch (error) {
             setExperimentDetailsError(error.message);
+            setIsLoadingEvaluation(false);
         } finally {
             setIsLoadingExperimentDetails(false);
         }
@@ -463,6 +483,8 @@ export default function Home() {
             );
             if (selectedExperiment?.experiment_id === experimentId) {
                 setSelectedExperiment(null);
+                setExperimentEvaluation(null);
+                setEvaluationError("");
             }
             setSelectedExperimentIds((prev) =>
                 prev.filter((id) => id !== experimentId),
@@ -767,6 +789,9 @@ export default function Home() {
                 </footer>
                 <DashboardModals
                     selectedExperiment={selectedExperiment}
+                    experimentEvaluation={experimentEvaluation}
+                    isLoadingEvaluation={isLoadingEvaluation}
+                    evaluationError={evaluationError}
                     isFilterModalOpen={isFilterModalOpen}
                     onCloseExperiment={() => setSelectedExperiment(null)}
                     onCloseFilter={closeFilterModal}

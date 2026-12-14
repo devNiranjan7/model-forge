@@ -1,19 +1,24 @@
 import io
+import json
+import logging
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pandas as pd
+import sklearn
+from artifacts import serialize_artifact
 from auth import require_auth
 from database import get_user_dataset, save_experiment
 from fastapi import APIRouter, Depends, Form, HTTPException
 from pydantic import ValidationError
 from schemas.preprocessing import PreprocessingConfig
 from schemas.tuning import TuningConfig
-from storage import download_file
+from storage import delete_files, download_file, upload_file
 from training import train_baseline_model
 from tuning import tune_model
 
 router = APIRouter(prefix="/api/models", tags=["models"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("/train")
@@ -78,17 +83,24 @@ async def train_model(
     }
 
     try:
-        save_experiment(experiment)
+        save_experiment_with_artifacts(experiment, result)
     except Exception as error:
         raise HTTPException(
-            status_code=500, detail="Model trained, but unable to save experiment."
+            status_code=500,
+            detail="Model trained, but unable to save experiment and artifacts.",
         ) from error
 
+    response_result = {
+        key: value
+        for key, value in result.items()
+        if key not in {"fitted_pipeline", "holdout_data"}
+    }
+
     return {
-        "message": "Model trained successfully.",
-        "experiment_id": experiment_id,
-        "created_at": created_at.isoformat(),
-        **result,
+        "message": "Model trained successfully",
+        "experiment_id": experiment["_id"],
+        "created_at": experiment["created_at"],
+        **response_result,
     }
 
 
@@ -136,7 +148,7 @@ async def tune_model_endpoint(
             task_type=task_type,
             test_size=test_size,
             preprocessing_config=preprocessing_config,
-            **tuning_config.model_dump()
+            **tuning_config.model_dump(),
         )
     except ValueError as error:
         raise HTTPException(
@@ -175,16 +187,77 @@ async def tune_model_endpoint(
     }
 
     try:
-        save_experiment(experiment)
+        save_experiment_with_artifacts(experiment, result)
     except Exception as error:
         raise HTTPException(
             status_code=500,
-            detail="Model tuned, but unable to save experiment.",
+            detail="Model trained, but unable to save experiment and artifacts.",
         ) from error
 
-    return {
-        "message": "Model tuned successfully.",
-        "experiment_id": experiment_id,
-        "created_at": created_at.isoformat(),
-        **result,
+    response_result = {
+        key: value
+        for key, value in result.items()
+        if key not in {"fitted_pipeline", "holdout_data"}
     }
+
+    return {
+        "message": "Model trained successfully",
+        "experiment_id": experiment["_id"],
+        "created_at": experiment["created_at"],
+        **response_result,
+    }
+
+
+def save_experiment_with_artifacts(experiment, result):
+    user_id = experiment["user_id"]
+    experiment_id = experiment["_id"]
+    artifact_prefix = f"users/{user_id}/experiments/{experiment_id}"
+    artifact_keys = {
+        "model_key": f"{artifact_prefix}/model.joblib",
+        "holdout_key": f"{artifact_prefix}/holdout.joblib",
+        "evaluation_key": f"{artifact_prefix}/evaluation.json",
+    }
+
+    artifacts = list(artifact_keys.values())
+    evaluation = {
+        "experiment_id": experiment_id,
+        "task_type": result["task_type"],
+        "model": result["model"],
+        "target_column": result["target_column"],
+        "feature_count": result["feature_count"],
+        "metrics": result["metrics"],
+        "sklearn_version": sklearn.__version__,
+    }
+
+    if "model_type" in result:
+        evaluation["model_type"] = result["model_type"]
+
+    try:
+        upload_file(
+            serialize_artifact(result["fitted_pipeline"]),
+            artifact_keys["model_key"],
+        )
+        upload_file(
+            serialize_artifact(result["holdout_data"]),
+            artifact_keys["holdout_key"],
+        )
+        upload_file(
+            json.dumps(evaluation).encode("utf-8"),
+            artifact_keys["evaluation_key"],
+            content_type="application/json",
+        )
+        experiment["artifacts"] = {
+            **artifact_keys,
+            "sklearn_version": sklearn.__version__,
+        }
+        save_experiment(experiment)
+    except Exception:
+        try:
+            delete_files(artifacts)
+        except Exception:
+            logger.warning(
+                "Failed to clean up artifacts for experiment %s.",
+                experiment_id,
+                exc_info=True,
+            )
+        raise

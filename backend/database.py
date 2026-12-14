@@ -87,4 +87,14 @@ def get_user_experiment(experiment_id, user_id):
 
 
 def delete_user_experiment(experiment_id, user_id):
-    return experiments_collection.delete_one({"_id": experiment_id, "user_id": user_id})
+    experiment = get_user_experiment(experiment_id, user_id)
+    if not experiment:
+        return None
+
+    result = experiments_collection.delete_one(
+        {"_id": experiment_id, "user_id": user_id}
+    )
+    if result.deleted_count == 0:
+        return None
+
+    return experiment

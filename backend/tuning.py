@@ -22,7 +22,7 @@ from sklearn.model_selection import (
     StratifiedKFold,
     train_test_split,
 )
-from training import build_training_pipeline
+from training import build_holdout_artifact, build_training_pipeline
 
 
 def get_scoring_method(scoring: str, task_type: str) -> str:
@@ -281,6 +281,14 @@ def tune_model(
         "task_type": task_type,
         "model": model_names[model_type],
         "model_type": model_type,
+        "fitted_pipeline": best_pipeline,
+        "holdout_data": build_holdout_artifact(
+            best_pipeline,
+            X_test,
+            y_test,
+            predictions,
+            task_type,
+        ),
         "search_method": search_method,
         "cv": cv,
         "scoring": scoring_method,

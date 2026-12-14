@@ -44,12 +44,14 @@ def check_r2_connection():
         return False
 
 
-def upload_file(file_data: bytes, object_key: str):
+def upload_file(
+    file_data: bytes, object_key: str, content_type: str = "application/octet-stream"
+):
     s3_client.put_object(
         Bucket=R2_BUCKET_NAME,
         Key=object_key,
         Body=file_data,
-        ContentType="text/csv",
+        ContentType=content_type,
     )
 
 
@@ -66,3 +68,9 @@ def delete_file(object_key: str):
         Bucket=R2_BUCKET_NAME,
         Key=object_key,
     )
+
+
+def delete_files(object_keys: list[str]):
+    for object_key in object_keys:
+        if object_key:
+            delete_file(object_key)

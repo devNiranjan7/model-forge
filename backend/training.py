@@ -75,6 +75,25 @@ def build_training_pipeline(
     )
 
 
+def build_holdout_artifact(
+    pipeline, X_test, y_test, predictions, task_type: str
+) -> dict:
+    holdout = {
+        "X_test": X_test,
+        "y_test": y_test,
+        "predictions": pd.Series(predictions, index=y_test.index, name="prediction"),
+    }
+
+    if task_type == "classification" and hasattr(pipeline, "predict_proba"):
+        try:
+            holdout["prediction_probabilities"] = pipeline.predict_proba(X_test)
+            holdout["class_labels"] = pipeline.classes_.tolist()
+        except (AttributeError, ValueError):
+            pass
+
+    return holdout
+
+
 def train_baseline_model(
     df: pd.DataFrame,
     target_column: str,
@@ -234,4 +253,12 @@ def train_baseline_model(
         "feature_count": feature_count,
         "metrics": metrics,
         "duplicates_removed": duplicates_removed,
+        "fitted_pipeline": pipeline,
+        "holdout_data": build_holdout_artifact(
+            pipeline,
+            X_test,
+            y_test,
+            predictions,
+            task_type,
+        ),
     }

@@ -35,9 +35,11 @@ async def upload_dataset(
     created_at = datetime.now(UTC)
 
     try:
-        upload_file(content, storage_key)
+        upload_file(content, storage_key, content_type="text/csv")
     except Exception as error:
-        raise HTTPException(status_code=500, detail="Unable to store dataset file.") from error
+        raise HTTPException(
+            status_code=500, detail="Unable to store dataset file."
+        ) from error
 
     dataset_metadata = {
         "_id": dataset_id,
@@ -57,7 +59,9 @@ async def upload_dataset(
             delete_file(storage_key)
         except Exception as cleanup_error:  # noqa: BLE001
             print(f"R2 cleanup failed: {cleanup_error}")
-        raise HTTPException(status_code=500, detail="Unable to save dataset information.") from error
+        raise HTTPException(
+            status_code=500, detail="Unable to save dataset information."
+        ) from error
 
     return {
         "message": "CSV file validated successfully.",
@@ -81,7 +85,11 @@ async def list_datasets(user_id: str = Depends(require_auth)):
                 "rows": dataset["rows"],
                 "columns": dataset["columns"],
                 "file_size": dataset["file_size"],
-                "created_at": dataset["created_at"].isoformat() if dataset.get("created_at") else None,
+                "created_at": (
+                    dataset["created_at"].isoformat()
+                    if dataset.get("created_at")
+                    else None
+                ),
             }
             for dataset in datasets
         ]
@@ -98,14 +106,18 @@ async def get_dataset(dataset_id: str, user_id: str = Depends(require_auth)):
         content = download_file(dataset["storage_key"])
         df = pd.read_csv(io.BytesIO(content))
     except Exception as error:
-        raise HTTPException(status_code=500, detail="Unable to retrieve dataset file.") from error
+        raise HTTPException(
+            status_code=500, detail="Unable to retrieve dataset file."
+        ) from error
 
     inspection = inspect_dataframe(df)
     return {
         "dataset_id": dataset["_id"],
         "filename": dataset["filename"],
         "size_bytes": dataset["file_size"],
-        "created_at": dataset["created_at"].isoformat() if dataset.get("created_at") else None,
+        "created_at": (
+            dataset["created_at"].isoformat() if dataset.get("created_at") else None
+        ),
         **inspection,
     }
 
@@ -119,10 +131,14 @@ async def delete_dataset(dataset_id: str, user_id: str = Depends(require_auth)):
     try:
         delete_file(dataset["storage_key"])
     except Exception as error:
-        raise HTTPException(status_code=500, detail="Unable to delete dataset file.") from error
+        raise HTTPException(
+            status_code=500, detail="Unable to delete dataset file."
+        ) from error
 
     result = delete_user_dataset(dataset_id, user_id)
     if result.deleted_count != 1:
-        raise HTTPException(status_code=500, detail="Unable to delete dataset information.")
+        raise HTTPException(
+            status_code=500, detail="Unable to delete dataset information."
+        )
 
     return {"message": "Dataset deleted successfully.", "dataset_id": dataset_id}

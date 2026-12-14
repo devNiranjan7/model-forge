@@ -112,7 +112,7 @@ model-forge/
 | 4 | Experiment Tracking, Model Comparison & App Entry | Complete |
 | 5 | Data Preprocessing & Feature Engineering | Complete |
 | 6 | Hyperparameter Optimization | Complete |
-| 7 | Advanced Model Evaluation & Interpretation | Planned |
+| 7 | Advanced Model Evaluation & Interpretation | Ongoing |
 | 8 | Model Export & Prediction | Planned |
 | 9 | Product Polish & Deployment | Planned |
 

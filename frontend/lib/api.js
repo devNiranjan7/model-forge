@@ -76,3 +76,10 @@ export function tuneModel(getToken, fields) {
         body: formData,
     });
 }
+
+export async function getExperimentEvaluation(getToken, experimentId) {
+    return authorizedRequest(
+        getToken,
+        `/api/experiments/${experimentId}/evaluation`,
+    );
+}
