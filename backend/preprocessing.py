@@ -38,8 +38,8 @@ class FeatureCleaner(BaseEstimator, TransformerMixin):
 
         return self
 
-    def transform(self,X):
-        return X.loc[:,self.columns_]
+    def transform(self, X):
+        return X.loc[:, self.columns_]
 
 
 class IQRClipper(BaseEstimator, TransformerMixin):

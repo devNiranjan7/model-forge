@@ -792,6 +792,7 @@ export default function Home() {
                     experimentEvaluation={experimentEvaluation}
                     isLoadingEvaluation={isLoadingEvaluation}
                     evaluationError={evaluationError}
+                    getToken={getToken}
                     isFilterModalOpen={isFilterModalOpen}
                     onCloseExperiment={() => setSelectedExperiment(null)}
                     onCloseFilter={closeFilterModal}

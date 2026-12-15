@@ -102,6 +102,21 @@ model-forge/
 - Review the best parameters, cross-validation score, holdout metrics, and search duration
 - Save tuned runs to experiment history for filtering and comparison with other runs
 
+### Phase 7: Advanced Model Evaluation & Interpretation
+
+- Classification metrics, confusion matrices, ROC curves, and precision-recall curves
+- Regression metrics, actual-versus-predicted analysis, residual plots, and prediction errors
+- Permutation-based feature importance
+- Interactive evaluation visualizations in the experiment dashboard
+
+### Phase 8: Model Export & Prediction
+
+- Export trained model artifacts
+- Generate predictions for individual feature records
+- Upload CSV files for batch predictions
+- Download batch prediction results as CSV
+- Validate prediction input columns and values
+
 ## Development Status
 
 | Phase | Description | Status |
@@ -112,9 +127,9 @@ model-forge/
 | 4 | Experiment Tracking, Model Comparison & App Entry | Complete |
 | 5 | Data Preprocessing & Feature Engineering | Complete |
 | 6 | Hyperparameter Optimization | Complete |
-| 7 | Advanced Model Evaluation & Interpretation | Ongoing |
-| 8 | Model Export & Prediction | Planned |
-| 9 | Product Polish & Deployment | Planned |
+| 7 | Advanced Model Evaluation & Interpretation | Complete |
+| 8 | Model Export & Prediction | Complete |
+| 9 | Product Polish & Deployment | Ongoing |
 
 ## Running Locally
 
@@ -181,19 +196,6 @@ Configure the backend environment in `backend/.env`:
 Never commit environment files containing secrets.
 
 ## Roadmap
-
-### Phase 7: Advanced Model Evaluation & Interpretation
-
-- Advanced evaluation metrics
-- Confusion matrix and ROC curves
-- Feature importance
-- Model interpretation and explainability
-
-### Phase 8: Model Export & Prediction
-
-- Export trained models
-- Make predictions using saved models
-- Support prediction on new datasets
 
 ### Phase 9: Product Polish & Deployment
 

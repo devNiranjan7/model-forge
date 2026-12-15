@@ -1,12 +1,15 @@
 "use client";
 
 import EvaluationPanel from "./EvaluationPanel.js";
+import PredictionPanel from "./PredictionPanel.js";
+import BatchPredictionPanel from "./BatchPredictionPanel.js";
 
 export default function DashboardModals({
     selectedExperiment,
     experimentEvaluation,
     isLoadingEvaluation,
     evaluationError,
+    getToken,
     isFilterModalOpen,
     onCloseExperiment,
     onCloseFilter,
@@ -218,6 +221,16 @@ export default function DashboardModals({
                                 ))}
                             </div>
                         </div>
+                        <PredictionPanel
+                            experimentId={selectedExperiment.experiment_id}
+                            featureSchema={selectedExperiment.feature_schema}
+                            taskType={selectedExperiment.task_type}
+                            getToken={getToken}
+                        />
+                        <BatchPredictionPanel
+                            experimentId={selectedExperiment.experiment_id}
+                            getToken={getToken}
+                        />
                         <EvaluationPanel
                             evaluation={experimentEvaluation}
                             isLoading={isLoadingEvaluation}

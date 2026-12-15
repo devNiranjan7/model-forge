@@ -83,3 +83,59 @@ export async function getExperimentEvaluation(getToken, experimentId) {
         `/api/experiments/${experimentId}/evaluation`,
     );
 }
+
+export function predictExperiment(getToken, experimentId, features) {
+    return authorizedRequest(
+        getToken,
+        `/api/experiments/${experimentId}/predict`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ features }),
+        },
+    );
+}
+
+export async function predictExperimentBatch(getToken, experimentId, file) {
+    const token = await getToken();
+    if (!token) {
+        throw new Error("Authentication required. Please sign in again.");
+    }
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await fetch(
+        `${API_BASE_URL}/api/experiments/${experimentId}/predict/batch`,
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+            body: formData,
+        },
+    );
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const detail = data.detail;
+        if (typeof detail === "string") {
+            throw new Error(detail);
+        }
+        if (detail && typeof detail === "object") {
+            const messages = [];
+            if (detail.missing_features?.length) {
+                messages.push(
+                    `Missing features: ${detail.missing_features.join(", ")}`,
+                );
+            }
+            if (detail.unexpected_features?.length) {
+                messages.push(
+                    `Unexpected features: ${detail.unexpected_features.join(", ")}`,
+                );
+            }
+            throw new Error(messages.join(". ") || "Batch prediction failed.");
+        }
+        throw new Error("Unable to generate batch predictions.");
+    }
+    return response.blob();
+}
