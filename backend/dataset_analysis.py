@@ -94,17 +94,19 @@ def create_categorical_distributions(
 
 
 def inspect_dataframe(df):
+    df = df.copy()
+    numeric_columns = df.select_dtypes(include="number").columns
+    if len(numeric_columns):
+        df[numeric_columns] = df[numeric_columns].replace([np.inf, -np.inf], np.nan)
     memory_usage_bytes = int(df.memory_usage(deep=True).sum())
     rows, columns = df.shape
     column_types = df.dtypes.astype(str).to_dict()
-
     numeric_df = df.select_dtypes(include="number")
     histograms = create_histograms(numeric_df)
     numeric_columns = numeric_df.columns.tolist()
     non_numeric_columns = [
         column for column in df.columns if column not in numeric_columns
     ]
-
     categorical_distributions = create_categorical_distributions(
         df, non_numeric_columns
     )
@@ -127,7 +129,6 @@ def inspect_dataframe(df):
         )
     ]
     empty_columns = [column for column in df.columns if df[column].isna().all()]
-
     missing_by_column = df.isnull().sum()
     total_missing = int(missing_by_column.sum())
     missing_percentage = ((missing_by_column / len(df)) * 100).round(2)
@@ -139,7 +140,6 @@ def inspect_dataframe(df):
         round((duplicate_rows / len(df)) * 100, 2) if len(df) else 0.0
     )
     unique_values_by_column = df.nunique().to_dict()
-
     if not numeric_df.empty:
         numeric_stats = numeric_df.agg(["mean", "median", "min", "max"]).to_dict()
         numeric_stats = {
@@ -151,13 +151,11 @@ def inspect_dataframe(df):
         }
     else:
         numeric_stats = {}
-
     possible_id_columns = [
         column
         for column in df.columns
         if len(df) > 0 and df[column].notna().all() and df[column].nunique() == len(df)
     ]
-
     dataset_summary = {
         "rows": rows,
         "columns": columns,
