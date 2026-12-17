@@ -162,12 +162,6 @@ def test_evaluate_classification_endpoint(monkeypatch):
 
     holdout = {"X_test": pd.DataFrame({"age": [20, 30]}), "y_test": pd.Series([0, 1])}
     pipeline = object()
-    cached_data = {
-        "experiment_id": "test-experiment-id",
-        "task_type": "classification",
-        "metrics": {"accuracy": 0.9},
-        "sklearn_version": "1.9.1",
-    }
     uploaded_data = {}
 
     monkeypatch.setattr(
