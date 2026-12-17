@@ -234,7 +234,7 @@ def test_tune_endpoint_handles_boolean_features_with_missing_values(monkeypatch)
 
 def test_tune_endpoint_handles_boolean_features(monkeypatch):
     sample_csv = b"is_member,age,purchased\n" + b"".join(
-        f"{str(i % 2 == 0)},{20 + i},{i % 2}\n".encode() for i in range(30)
+        f"{i % 2 == 0!s},{20 + i},{i % 2}\n".encode() for i in range(30)
     )
 
     monkeypatch.setattr(

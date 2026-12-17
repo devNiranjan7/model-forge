@@ -1,22 +1,59 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
 
+function formatApiError(
+    detail,
+    fallback = "Request failed. Please try again.",
+) {
+    if (typeof detail === "string") {
+        return detail;
+    }
+    if (Array.isArray(detail)) {
+        const messages = detail
+            .map((item) => {
+                if (typeof item === "string") return item;
+                if (item?.msg) return item.msg;
+                return null;
+            })
+            .filter(Boolean);
+        return messages.join(". ") || fallback;
+    }
+    if (detail && typeof detail === "object") {
+        const messages = [];
+        if (detail.missing_features?.length) {
+            messages.push(
+                `Missing features: ${detail.missing_features.join(", ")}`,
+            );
+        }
+        if (detail.unexpected_features?.length) {
+            messages.push(
+                `Unexpected features: ${detail.unexpected_features.join(", ")}`,
+            );
+        }
+        if (messages.length) {
+            return messages.join(". ");
+        }
+        if (detail.msg) {
+            return detail.msg;
+        }
+    }
+
+    return fallback;
+}
+
 async function authorizedRequest(getToken, path, options = {}) {
     const token = await getToken();
     if (!token) {
         throw new Error("Authentication required. Please sign in again.");
     }
-
     const headers = new Headers(options.headers || {});
     headers.set("Authorization", `Bearer ${token}`);
-
     const response = await fetch(`${API_BASE_URL}${path}`, {
         ...options,
         headers,
     });
     const data = await response.json().catch(() => ({}));
-
     if (!response.ok) {
-        throw new Error(data.detail || "Request failed. Please try again.");
+        throw new Error(formatApiError(data.detail));
     }
 
     return data;
@@ -100,13 +137,16 @@ export async function exportExperimentModel(getToken, experimentId) {
     if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(
-            data.detail || "Unable to export model. Please try again.",
+            formatApiError(
+                data.detail,
+                "Unable to export model. Please try again.",
+            ),
         );
     }
     const blob = await response.blob();
     const disposition = response.headers.get("Content-Disposition");
     const filename =
-        disposition?.match(/filename="([^"]+)"/)?.[1] || "model.joblib";
+        disposition?.match(/filename="([^"]+)"/)?.[1] || "model.zip";
 
     return { blob, filename };
 }
@@ -144,25 +184,12 @@ export async function predictExperimentBatch(getToken, experimentId, file) {
     );
     if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        const detail = data.detail;
-        if (typeof detail === "string") {
-            throw new Error(detail);
-        }
-        if (detail && typeof detail === "object") {
-            const messages = [];
-            if (detail.missing_features?.length) {
-                messages.push(
-                    `Missing features: ${detail.missing_features.join(", ")}`,
-                );
-            }
-            if (detail.unexpected_features?.length) {
-                messages.push(
-                    `Unexpected features: ${detail.unexpected_features.join(", ")}`,
-                );
-            }
-            throw new Error(messages.join(". ") || "Batch prediction failed.");
-        }
-        throw new Error("Unable to generate batch predictions.");
+        throw new Error(
+            formatApiError(
+                data.detail,
+                "Unable to generate batch predictions.",
+            ),
+        );
     }
     return response.blob();
 }
