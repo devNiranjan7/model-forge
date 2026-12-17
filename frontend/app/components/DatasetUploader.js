@@ -5,6 +5,8 @@ import { useRef, useState } from "react";
 
 const MAX_FILE_SIZE = 40 * 1024 * 1024;
 
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
+
 export default function DatasetUploader({ onUploadSuccess, onFileSelected }) {
     const { getToken } = useAuth();
     const inputRef = useRef(null);
@@ -97,7 +99,7 @@ export default function DatasetUploader({ onUploadSuccess, onFileSelected }) {
                 );
             }
             const response = await fetch(
-                `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/datasets/upload`,
+                `${API_BASE_URL}/api/datasets/upload`,
                 {
                     method: "POST",
                     headers: {
