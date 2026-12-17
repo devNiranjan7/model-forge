@@ -111,6 +111,17 @@ def get_user_experiments(user_id):
     )
 
 
+def get_user_dataset_experiments(dataset_id, user_id):
+    return list(
+        experiments_collection.find(
+            {
+                "dataset_id": dataset_id,
+                "user_id": user_id,
+            }
+        )
+    )
+
+
 def get_user_experiment(experiment_id, user_id):
     return experiments_collection.find_one({"_id": experiment_id, "user_id": user_id})
 

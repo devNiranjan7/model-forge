@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from tests.support import client
 
 
@@ -320,3 +322,287 @@ def test_upload_returns_memory_usage_and_file_size():
 
     assert data["size_bytes"] == len(csv_content)
     assert data["memory_usage_bytes"] > 0
+
+
+def test_delete_dataset_also_deletes_associated_experiments(monkeypatch):
+    from routes import datasets
+
+    dataset = {
+        "_id": "test-dataset-id",
+        "user_id": "test-user-id",
+        "storage_key": "users/test-user-id/dataset/test-dataset-id.csv",
+    }
+
+    experiment = {
+        "_id": "test-experiment-id",
+        "user_id": "test-user-id",
+        "artifacts": {
+            "model_key": "users/test-user-id/experiments/test-experiment-id/model.joblib",
+            "holdout_key": "users/test-user-id/experiments/test-experiment-id/holdout.joblib",
+            "evaluation_key": "users/test-user-id/experiments/test-experiment-id/evaluation.json",
+        },
+    }
+
+    deleted_artifacts = []
+
+    monkeypatch.setattr(
+        datasets,
+        "mark_dataset_deletion_pending",
+        lambda dataset_id, user_id: dataset,
+    )
+    monkeypatch.setattr(
+        datasets,
+        "get_user_dataset_experiments",
+        lambda dataset_id, user_id: [experiment],
+    )
+    monkeypatch.setattr(
+        datasets,
+        "mark_experiment_deletion_pending",
+        lambda experiment_id, user_id: experiment,
+    )
+    monkeypatch.setattr(
+        datasets,
+        "delete_files",
+        lambda keys: deleted_artifacts.extend(keys),
+    )
+    monkeypatch.setattr(
+        datasets,
+        "finalize_experiment_deletion",
+        lambda experiment_id, user_id: SimpleNamespace(deleted_count=1),
+    )
+    monkeypatch.setattr(
+        datasets,
+        "get_user_experiment",
+        lambda experiment_id, user_id: None,
+    )
+    monkeypatch.setattr(
+        datasets,
+        "finalize_dataset_deletion",
+        lambda dataset_id, user_id: SimpleNamespace(deleted_count=1),
+    )
+
+    response = client.delete("/api/datasets/test-dataset-id")
+
+    assert response.status_code == 200
+    assert response.json()["deleted_experiments"] == 1
+    assert len(deleted_artifacts) == 3
+
+
+def test_delete_dataset_preserves_dataset_when_experiment_artifact_deletion_fails(
+    monkeypatch,
+):
+    from routes import datasets
+
+    dataset = {
+        "_id": "test-dataset-id",
+        "user_id": "test-user-id",
+        "storage_key": "users/test-user-id/dataset/test-dataset-id.csv",
+    }
+
+    experiment = {
+        "_id": "test-experiment-id",
+        "user_id": "test-user-id",
+        "artifacts": {
+            "model_key": "users/test-user-id/experiments/test-experiment-id/model.joblib",
+            "holdout_key": "users/test-user-id/experiments/test-experiment-id/holdout.joblib",
+            "evaluation_key": "users/test-user-id/experiments/test-experiment-id/evaluation.json",
+        },
+    }
+
+    dataset_file_deleted = False
+    experiment_finalized = False
+
+    monkeypatch.setattr(
+        datasets,
+        "mark_dataset_deletion_pending",
+        lambda dataset_id, user_id: dataset,
+    )
+    monkeypatch.setattr(
+        datasets,
+        "get_user_dataset_experiments",
+        lambda dataset_id, user_id: [experiment],
+    )
+    monkeypatch.setattr(
+        datasets,
+        "mark_experiment_deletion_pending",
+        lambda experiment_id, user_id: experiment,
+    )
+
+    def fail_artifact_deletion(keys):
+        raise RuntimeError("R2 deletion failed")
+
+    monkeypatch.setattr(datasets, "delete_files", fail_artifact_deletion)
+
+    def delete_dataset_file(key):
+        nonlocal dataset_file_deleted
+        dataset_file_deleted = True
+
+    monkeypatch.setattr(datasets, "delete_file", delete_dataset_file)
+
+    def finalize_experiment(experiment_id, user_id):
+        nonlocal experiment_finalized
+        experiment_finalized = True
+        return SimpleNamespace(deleted_count=1)
+
+    monkeypatch.setattr(
+        datasets,
+        "finalize_experiment_deletion",
+        finalize_experiment,
+    )
+
+    response = client.delete("/api/datasets/test-dataset-id")
+
+    assert response.status_code == 502
+    assert dataset_file_deleted is False
+    assert experiment_finalized is False
+
+
+def test_delete_dataset_preserves_dataset_when_experiment_finalization_fails(
+    monkeypatch,
+):
+    from routes import datasets
+
+    dataset = {
+        "_id": "test-dataset-id",
+        "user_id": "test-user-id",
+        "storage_key": "users/test-user-id/dataset/test-dataset-id.csv",
+    }
+
+    experiment = {
+        "_id": "test-experiment-id",
+        "user_id": "test-user-id",
+        "artifacts": {
+            "model_key": "users/test-user-id/experiments/test-experiment-id/model.joblib",
+            "holdout_key": "users/test-user-id/experiments/test-experiment-id/holdout.joblib",
+            "evaluation_key": "users/test-user-id/experiments/test-experiment-id/evaluation.json",
+        },
+    }
+
+    dataset_file_deleted = False
+
+    monkeypatch.setattr(
+        datasets,
+        "mark_dataset_deletion_pending",
+        lambda dataset_id, user_id: dataset,
+    )
+    monkeypatch.setattr(
+        datasets,
+        "get_user_dataset_experiments",
+        lambda dataset_id, user_id: [experiment],
+    )
+    monkeypatch.setattr(
+        datasets,
+        "mark_experiment_deletion_pending",
+        lambda experiment_id, user_id: experiment,
+    )
+    monkeypatch.setattr(datasets, "delete_files", lambda keys: None)
+
+    def fail_finalization(experiment_id, user_id):
+        raise RuntimeError("MongoDB finalization failed")
+
+    monkeypatch.setattr(
+        datasets,
+        "finalize_experiment_deletion",
+        fail_finalization,
+    )
+
+    def delete_dataset_file(key):
+        nonlocal dataset_file_deleted
+        dataset_file_deleted = True
+
+    monkeypatch.setattr(datasets, "delete_file", delete_dataset_file)
+
+    response = client.delete("/api/datasets/test-dataset-id")
+
+    assert response.status_code == 500
+    assert dataset_file_deleted is False
+
+
+def test_delete_dataset_can_be_retried_after_artifact_deletion_failure(
+    monkeypatch,
+):
+    from routes import datasets
+
+    dataset = {
+        "_id": "test-dataset-id",
+        "user_id": "test-user-id",
+        "storage_key": "users/test-user-id/dataset/test-dataset-id.csv",
+    }
+
+    experiment = {
+        "_id": "test-experiment-id",
+        "user_id": "test-user-id",
+        "artifacts": {
+            "model_key": "users/test-user-id/experiments/test-experiment-id/model.joblib",
+            "holdout_key": "users/test-user-id/experiments/test-experiment-id/holdout.joblib",
+            "evaluation_key": "users/test-user-id/experiments/test-experiment-id/evaluation.json",
+        },
+    }
+
+    artifact_attempts = 0
+    experiment_exists = True
+    dataset_file_deleted = False
+
+    monkeypatch.setattr(
+        datasets,
+        "mark_dataset_deletion_pending",
+        lambda dataset_id, user_id: dataset,
+    )
+    monkeypatch.setattr(
+        datasets,
+        "get_user_dataset_experiments",
+        lambda dataset_id, user_id: [experiment] if experiment_exists else [],
+    )
+    monkeypatch.setattr(
+        datasets,
+        "mark_experiment_deletion_pending",
+        lambda experiment_id, user_id: experiment if experiment_exists else None,
+    )
+    monkeypatch.setattr(
+        datasets,
+        "get_user_experiment",
+        lambda experiment_id, user_id: experiment if experiment_exists else None,
+    )
+
+    def delete_artifacts(keys):
+        nonlocal artifact_attempts
+        artifact_attempts += 1
+
+        if artifact_attempts == 1:
+            raise RuntimeError("Temporary R2 failure")
+
+    monkeypatch.setattr(datasets, "delete_files", delete_artifacts)
+
+    def finalize_experiment(experiment_id, user_id):
+        nonlocal experiment_exists
+        experiment_exists = False
+        return SimpleNamespace(deleted_count=1)
+
+    monkeypatch.setattr(
+        datasets,
+        "finalize_experiment_deletion",
+        finalize_experiment,
+    )
+
+    def delete_dataset_file(key):
+        nonlocal dataset_file_deleted
+        dataset_file_deleted = True
+
+    monkeypatch.setattr(datasets, "delete_file", delete_dataset_file)
+    monkeypatch.setattr(
+        datasets,
+        "finalize_dataset_deletion",
+        lambda dataset_id, user_id: SimpleNamespace(deleted_count=1),
+    )
+
+    first_response = client.delete("/api/datasets/test-dataset-id")
+
+    assert first_response.status_code == 502
+    assert dataset_file_deleted is False
+
+    second_response = client.delete("/api/datasets/test-dataset-id")
+
+    assert second_response.status_code == 200
+    assert second_response.json()["deleted_experiments"] == 1
+    assert artifact_attempts == 2
+    assert dataset_file_deleted is True
