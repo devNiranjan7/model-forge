@@ -1,7 +1,6 @@
 from uuid import uuid4
 
 import pytest
-
 from database import (
     datasets_collection,
     delete_user_dataset,

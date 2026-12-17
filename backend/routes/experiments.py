@@ -2,6 +2,8 @@ import csv
 import io
 import logging
 import re
+import zipfile
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -21,6 +23,20 @@ from evaluation import (
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from schemas.prediction import PredictionRequest
 from storage import delete_files, download_file
+
+EXPORT_SUPPORT_DIR = Path(__file__).resolve().parents[1] / "export_support"
+
+
+def build_model_export_package(model_data: bytes) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("model.joblib", model_data)
+        for filename in ("preprocessing.py", "requirements.txt", "README.md"):
+            file_path = EXPORT_SUPPORT_DIR / filename
+            archive.write(file_path, arcname=filename)
+    buffer.seek(0)
+    return buffer.getvalue()
+
 
 router = APIRouter(prefix="/api/experiments", tags=["experiments"])
 
@@ -244,10 +260,12 @@ async def export_experiment_model(
     model_name = str(experiment.get("model_type") or "model").lower()
     safe_model_name = re.sub(r"[^a-z0-9_-]", "-", model_name)
     safe_model_name = safe_model_name.strip("-_") or "model"
-    filename = f"{safe_model_name}.joblib"
+    filename = f"{safe_model_name}.zip"
+    package_data = build_model_export_package(model_data)
+
     return Response(
-        content=model_data,
-        media_type="application/octet-stream",
+        content=package_data,
+        media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 

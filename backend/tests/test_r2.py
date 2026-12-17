@@ -1,7 +1,6 @@
 from uuid import uuid4
 
 import pytest
-
 from storage import (
     check_r2_connection,
     delete_file,

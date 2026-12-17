@@ -1,5 +1,4 @@
 import pytest
-
 from database import check_database_connection
 
 pytestmark = pytest.mark.integration

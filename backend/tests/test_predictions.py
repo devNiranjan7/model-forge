@@ -1,8 +1,12 @@
+import io
+import zipfile
+
+import joblib
 import pandas as pd
 import pytest
+from training import train_baseline_model
 
 from tests.support import client
-from training import train_baseline_model
 
 
 def create_prediction_pipeline(task_type):
@@ -440,7 +444,13 @@ def test_batch_prediction_rejects_malformed_csv(monkeypatch):
     )
 
 
-def test_export_model_sanitizes_filename(monkeypatch):
+def test_export_model_packages_loadable_model_and_sanitizes_filename(monkeypatch):
+    pipeline = create_prediction_pipeline("classification")
+
+    model_buffer = io.BytesIO()
+    joblib.dump(pipeline, model_buffer)
+    model_data = model_buffer.getvalue()
+
     experiment = {
         "_id": "test-experiment-id",
         "model_type": 'Random Forest/"Classifier',
@@ -457,12 +467,39 @@ def test_export_model_sanitizes_filename(monkeypatch):
     )
     monkeypatch.setattr(
         "routes.experiments.download_file",
-        lambda object_key: b"model-artifact",
+        lambda object_key: model_data,
     )
 
     response = client.get("/api/experiments/test-experiment-id/export")
 
     assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
     assert response.headers["content-disposition"] == (
-        'attachment; filename="random-forest--classifier.joblib"'
+        'attachment; filename="random-forest--classifier.zip"'
     )
+
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        assert set(archive.namelist()) == {
+            "model.joblib",
+            "preprocessing.py",
+            "requirements.txt",
+            "README.md",
+        }
+
+        assert archive.read("preprocessing.py")
+        assert archive.read("requirements.txt")
+        assert archive.read("README.md")
+
+        exported_model = joblib.load(io.BytesIO(archive.read("model.joblib")))
+
+        predictions = exported_model.predict(
+            pd.DataFrame(
+                {
+                    "age": [35],
+                    "salary": [45000],
+                }
+            )
+        )
+
+        assert len(predictions) == 1
+        assert predictions[0] in [0, 1]
