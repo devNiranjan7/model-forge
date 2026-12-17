@@ -84,6 +84,33 @@ export async function getExperimentEvaluation(getToken, experimentId) {
     );
 }
 
+export async function exportExperimentModel(getToken, experimentId) {
+    const token = await getToken();
+    if (!token) {
+        throw new Error("Authentication required. Please sign in again.");
+    }
+    const response = await fetch(
+        `${API_BASE_URL}/api/experiments/${experimentId}/export`,
+        {
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        },
+    );
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(
+            data.detail || "Unable to export model. Please try again.",
+        );
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition");
+    const filename =
+        disposition?.match(/filename="([^"]+)"/)?.[1] || "model.joblib";
+
+    return { blob, filename };
+}
+
 export function predictExperiment(getToken, experimentId, features) {
     return authorizedRequest(
         getToken,

@@ -3,6 +3,7 @@
 import LazyEvaluationPanel from "./LazyEvaluationPanel.js";
 import PredictionPanel from "./PredictionPanel.js";
 import BatchPredictionPanel from "./BatchPredictionPanel.js";
+import { exportExperimentModel } from "@/lib/api";
 
 export default function DashboardModals({
     selectedExperiment,
@@ -32,6 +33,26 @@ export default function DashboardModals({
         setDraftExperimentSort,
     } = onDraftFiltersChange;
     const { availableExperimentModels, availableExperimentTargets } = available;
+
+    const handleExportModel = async () => {
+        try {
+            const { blob, filename } = await exportExperimentModel(
+                getToken,
+                selectedExperiment.experiment_id,
+            );
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            alert(error.message || "Unable to export model.");
+        }
+    };
+
     return (
         <>
             {selectedExperiment && (
@@ -64,6 +85,16 @@ export default function DashboardModals({
                                 className="rounded-lg px-3 py-2 text-sm text-red-500 hover:bg-red-100"
                             >
                                 Close ✕
+                            </button>
+                        </div>
+                        <div className="mt-6 flex justify-end">
+                            <button
+                                type="button"
+                                onClick={handleExportModel}
+                                className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700"
+                            >
+                                <span>↓</span>
+                                Export Model (.joblib)
                             </button>
                         </div>
                         <div className="mt-6">
