@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import logging
 import re
 import zipfile
@@ -22,7 +23,7 @@ from evaluation import (
 )
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from schemas.prediction import PredictionRequest
-from storage import delete_files, download_file
+from storage import delete_files, download_file, upload_file
 
 EXPORT_SUPPORT_DIR = Path(__file__).resolve().parents[1] / "export_support"
 
@@ -100,6 +101,34 @@ def load_experiment_artifacts(experiment: dict, user_id: str):
     return model, holdout
 
 
+def load_evaluation_cache(experiment: dict, user_id: str):
+    artifacts = experiment.get("artifacts", {})
+    if not artifacts:
+        raise HTTPException(
+            status_code=409,
+            detail="Evaluation artifacts are not available for this experiment.",
+        )
+    expected_key = f"users/{user_id}/experiments/{experiment['_id']}/evaluation.json"
+    if artifacts.get("evaluation_key") != expected_key:
+        raise HTTPException(
+            status_code=500,
+            detail="Invalid evaluation artifact configuration.",
+        )
+
+    try:
+        data = download_file(expected_key)
+        return json.loads(data)
+    except Exception:
+        logger.exception(
+            "Failed to load evaluation cache for experiment %s",
+            experiment["_id"],
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to retrieve evaluation data.",
+        ) from None
+
+
 def load_experiment_model(experiment: dict, user_id: str):
     artifacts = experiment.get("artifacts")
     if not artifacts or not artifacts.get("model_key"):
@@ -175,7 +204,7 @@ async def list_experiments(user_id: str = Depends(require_auth)):
 
 
 @router.get("/{experiment_id}/evaluation")
-async def evaluate_experiment(
+def evaluate_experiment(
     experiment_id: str,
     user_id: str = Depends(require_auth),
 ):
@@ -190,26 +219,51 @@ async def evaluate_experiment(
             status_code=404,
             detail="Experiment not found.",
         )
-    pipeline, holdout = load_experiment_artifacts(experiment, user_id)
     task_type = experiment["task_type"]
-    if task_type == "classification":
-        evaluation = evaluate_classification(holdout)
-    elif task_type == "regression":
-        evaluation = evaluate_regression(holdout)
-    else:
+    if task_type not in {"classification", "regression"}:
         raise HTTPException(
             status_code=400,
             detail="Unsupported experiment task type.",
         )
+    cached_data = load_evaluation_cache(experiment, user_id)
+    if "evaluation" in cached_data and "feature_importance" in cached_data:
+        return {
+            "experiment_id": experiment["_id"],
+            "task_type": task_type,
+            "model": experiment["model"],
+            "metrics": experiment["metrics"],
+            "evaluation": cached_data["evaluation"],
+            "feature_importance": cached_data["feature_importance"],
+        }
+
+    pipeline, holdout = load_experiment_artifacts(experiment, user_id)
+    if task_type == "classification":
+        evaluation = evaluate_classification(holdout)
+    else:
+        evaluation = evaluate_regression(holdout)
     feature_importance = calculate_feature_importance(
         pipeline,
         holdout["X_test"],
         holdout["y_test"],
         task_type,
     )
+    cached_data["evaluation"] = evaluation
+    cached_data["feature_importance"] = feature_importance
+    try:
+        expected_key = f"users/{user_id}/experiments/{experiment_id}/evaluation.json"
+        upload_file(
+            json.dumps(cached_data).encode("utf-8"),
+            expected_key,
+            content_type="application/json",
+        )
+    except Exception:
+        logger.exception(
+            "Unable to cache evaluation for experiment %s",
+            experiment_id,
+        )
 
     return {
-        "experiment_id": experiment_id,
+        "experiment_id": experiment["_id"],
         "task_type": task_type,
         "model": experiment["model"],
         "metrics": experiment["metrics"],

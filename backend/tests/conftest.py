@@ -41,6 +41,32 @@ def mock_dataset_storage(monkeypatch):
     )
     monkeypatch.setattr("routes.models.delete_files", lambda object_keys: None)
 
+    monkeypatch.setattr(
+        "routes.models.begin_dataset_training",
+        lambda dataset_id, user_id: {
+            "dataset": {
+                **dataset,
+                "_id": dataset_id,
+                "user_id": user_id,
+            },
+            "lease_id": "test-training-lease",
+        },
+    )
+
+    monkeypatch.setattr(
+        "routes.models.end_dataset_training",
+        lambda dataset_id, user_id, lease_id: None,
+    )
+
+    monkeypatch.setattr(
+        "routes.models.renew_dataset_training",
+        lambda dataset_id, user_id, lease_id: type(
+            "UpdateResult",
+            (),
+            {"matched_count": 1},
+        )(),
+    )
+
 
 def pytest_collection_modifyitems(config, items):
     if os.getenv("RUN_INTEGRATION_TESTS") == "1":

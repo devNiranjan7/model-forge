@@ -1,5 +1,7 @@
 import logging
 import os
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import certifi
 from dotenv import load_dotenv
@@ -8,6 +10,7 @@ from pymongo import MongoClient, ReturnDocument
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+TRAINING_LEASE_DURATION = timedelta(minutes=15)
 
 MONGODB_URI = os.getenv("MONGODB_URI")
 MONGODB_DATABASE = os.getenv("MONGODB_DATABASE", "modelforge")
@@ -78,9 +81,23 @@ def delete_user_dataset(dataset_id, user_id):
 
 
 def mark_dataset_deletion_pending(dataset_id, user_id):
+    now = datetime.now(UTC)
+
     return datasets_collection.find_one_and_update(
-        {"_id": dataset_id, "user_id": user_id},
-        {"$set": {"deletion_pending": True}},
+        {
+            "_id": dataset_id,
+            "user_id": user_id,
+            "training_leases": {
+                "$not": {
+                    "$elemMatch": {
+                        "expires_at": {"$gt": now},
+                    }
+                }
+            },
+        },
+        {
+            "$set": {"deletion_pending": True},
+        },
         return_document=ReturnDocument.AFTER,
     )
 
@@ -161,3 +178,103 @@ def delete_user_experiment(experiment_id, user_id):
         return None
 
     return experiment
+
+
+def begin_dataset_training(dataset_id, user_id):
+    now = datetime.now(UTC)
+    lease_id = str(uuid4())
+    expires_at = now + TRAINING_LEASE_DURATION
+    dataset = datasets_collection.find_one_and_update(
+        {
+            "_id": dataset_id,
+            "user_id": user_id,
+            "deletion_pending": {"$ne": True},
+        },
+        [
+            {
+                "$set": {
+                    "training_leases": {
+                        "$concatArrays": [
+                            {
+                                "$filter": {
+                                    "input": {"$ifNull": ["$training_leases", []]},
+                                    "as": "lease",
+                                    "cond": {"$gt": ["$$lease.expires_at", now]},
+                                }
+                            },
+                            [
+                                {
+                                    "lease_id": lease_id,
+                                    "expires_at": expires_at,
+                                }
+                            ],
+                        ]
+                    }
+                }
+            }
+        ],
+        return_document=ReturnDocument.AFTER,
+    )
+    if not dataset:
+        return None
+    return {
+        "dataset": dataset,
+        "lease_id": lease_id,
+    }
+
+
+def renew_dataset_training(dataset_id, user_id, lease_id):
+    now = datetime.now(UTC)
+    return datasets_collection.update_one(
+        {
+            "_id": dataset_id,
+            "user_id": user_id,
+            "training_leases": {
+                "$elemMatch": {
+                    "lease_id": lease_id,
+                    "expires_at": {"$gt": now},
+                }
+            },
+        },
+        [
+            {
+                "$set": {
+                    "training_leases": {
+                        "$map": {
+                            "input": "$training_leases",
+                            "as": "lease",
+                            "in": {
+                                "$cond": [
+                                    {
+                                        "$eq": [
+                                            "$$lease.lease_id",
+                                            lease_id,
+                                        ]
+                                    },
+                                    {
+                                        "lease_id": "$$lease.lease_id",
+                                        "expires_at": (now + TRAINING_LEASE_DURATION),
+                                    },
+                                    "$$lease",
+                                ]
+                            },
+                        }
+                    }
+                }
+            }
+        ],
+    )
+
+
+def end_dataset_training(dataset_id, user_id, lease_id):
+    return datasets_collection.update_one(
+        {
+            "_id": dataset_id,
+            "user_id": user_id,
+        },
+        {
+            "$pull": {
+                "training_leases": {"lease_id": lease_id},
+            }
+        },
+    )

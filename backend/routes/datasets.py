@@ -170,6 +170,12 @@ async def get_dataset(dataset_id: str, user_id: str = Depends(require_auth)):
 async def delete_dataset(dataset_id: str, user_id: str = Depends(require_auth)):
     dataset = mark_dataset_deletion_pending(dataset_id, user_id)
     if not dataset:
+        existing_dataset = get_user_dataset(dataset_id, user_id)
+        if existing_dataset:
+            raise HTTPException(
+                status_code=409,
+                detail="Dataset has active training. Please retry deletion later.",
+            )
         raise HTTPException(status_code=404, detail="Dataset not found.")
     experiments = get_user_dataset_experiments(dataset_id, user_id)
     for experiment_snapshot in experiments:

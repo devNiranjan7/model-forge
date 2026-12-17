@@ -2,13 +2,20 @@ import io
 import json
 import logging
 from datetime import UTC, datetime
+from threading import Event, Thread
 from uuid import uuid4
 
 import pandas as pd
 import sklearn
 from artifacts import serialize_artifact
 from auth import require_auth
-from database import get_user_dataset, save_experiment
+from database import (
+    begin_dataset_training,
+    end_dataset_training,
+    get_user_dataset,
+    renew_dataset_training,
+    save_experiment,
+)
 from fastapi import APIRouter, Depends, Form, HTTPException
 from pydantic import ValidationError
 from schemas.preprocessing import PreprocessingConfig
@@ -21,15 +28,71 @@ router = APIRouter(prefix="/api/models", tags=["models"])
 logger = logging.getLogger(__name__)
 
 
-@router.post("/train")
-async def train_model(
+def acquire_dataset_training(
     dataset_id: str = Form(...),
+    user_id: str = Depends(require_auth),
+):
+    training = begin_dataset_training(dataset_id, user_id)
+    if not training:
+        existing_dataset = get_user_dataset(dataset_id, user_id)
+        if not existing_dataset:
+            raise HTTPException(
+                status_code=404,
+                detail="Dataset not found.",
+            )
+        raise HTTPException(
+            status_code=409,
+            detail="Dataset is being deleted or training cannot start.",
+        )
+    dataset = training["dataset"]
+    lease_id = training["lease_id"]
+    stop_event = Event()
+    lease_lost_event = Event()
+
+    def renew_lease():
+        while not stop_event.wait(300):
+            try:
+                result = renew_dataset_training(
+                    dataset_id,
+                    user_id,
+                    lease_id,
+                )
+                if result.matched_count != 1:
+                    logger.error(
+                        "Training lease lost for dataset %s.",
+                        dataset_id,
+                    )
+                    lease_lost_event.set()
+                    return
+            except Exception:
+                logger.exception(
+                    "Unable to renew training lease for dataset %s.",
+                    dataset_id,
+                )
+                lease_lost_event.set()
+                return
+
+    dataset["_lease_lost_event"] = lease_lost_event
+    heartbeat = Thread(target=renew_lease, daemon=True)
+    heartbeat.start()
+    try:
+        yield dataset
+    finally:
+        stop_event.set()
+        heartbeat.join()
+        end_dataset_training(dataset_id, user_id, lease_id)
+
+
+@router.post("/train")
+def train_model(
     target_column: str = Form(...),
     task_type: str = Form(...),
     test_size: float = Form(0.2),
     preprocessing: str | None = Form(None),
+    dataset: dict = Depends(acquire_dataset_training),  # noqa: B008
     user_id: str = Depends(require_auth),
 ):
+    dataset_id = dataset["_id"]
     try:
         preprocessing_config = (
             PreprocessingConfig.model_validate_json(preprocessing)
@@ -41,14 +104,6 @@ async def train_model(
             status_code=422,
             detail=error.errors(),
         ) from error
-    dataset = get_user_dataset(dataset_id, user_id)
-    if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
-    if dataset.get("deletion_pending"):
-        raise HTTPException(
-            status_code=409,
-            detail="Dataset is being deleted. Please try again later.",
-        )
 
     try:
         content = download_file(dataset["storage_key"])
@@ -87,6 +142,12 @@ async def train_model(
         "created_at": created_at,
     }
 
+    if dataset["_lease_lost_event"].is_set():
+        raise HTTPException(
+            status_code=409,
+            detail="Training lease was lost. Please retry training.",
+        )
+
     try:
         save_experiment_with_artifacts(experiment, result)
     except Exception as error:
@@ -110,15 +171,16 @@ async def train_model(
 
 
 @router.post("/tune")
-async def tune_model_endpoint(
-    dataset_id: str = Form(...),
+def tune_model_endpoint(
     target_column: str = Form(...),
     task_type: str = Form(...),
     test_size: float = Form(0.2),
     preprocessing: str | None = Form(None),
     tuning: str = Form(...),
+    dataset: dict = Depends(acquire_dataset_training),  # noqa: B008
     user_id: str = Depends(require_auth),
 ):
+    dataset_id = dataset["_id"]
     try:
         preprocessing_config = (
             PreprocessingConfig.model_validate_json(preprocessing)
@@ -131,16 +193,6 @@ async def tune_model_endpoint(
             status_code=422,
             detail=error.errors(),
         ) from error
-
-    dataset = get_user_dataset(dataset_id, user_id)
-
-    if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
-    if dataset.get("deletion_pending"):
-        raise HTTPException(
-            status_code=409,
-            detail="Dataset is being deleted. Please try again later.",
-        )
 
     try:
         content = download_file(dataset["storage_key"])
@@ -195,6 +247,12 @@ async def tune_model_endpoint(
         "metrics": result["metrics"],
         "created_at": created_at,
     }
+
+    if dataset["_lease_lost_event"].is_set():
+        raise HTTPException(
+            status_code=409,
+            detail="Training lease was lost. Please retry training.",
+        )
 
     try:
         save_experiment_with_artifacts(experiment, result)
