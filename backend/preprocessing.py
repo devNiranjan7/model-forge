@@ -39,7 +39,13 @@ class FeatureCleaner(BaseEstimator, TransformerMixin):
         return self
 
     def transform(self, X):
-        return X.loc[:, self.columns_]
+        data = X.loc[:, self.columns_].copy()
+
+        for column in data.columns:
+            if pd.api.types.is_bool_dtype(data[column].dtype):
+                data[column] = data[column].astype("float64")
+
+        return data
 
 
 class IQRClipper(BaseEstimator, TransformerMixin):

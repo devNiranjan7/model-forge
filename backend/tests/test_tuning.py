@@ -195,3 +195,81 @@ def test_tune_endpoint_rejects_oversized_search_space():
 
     assert response.status_code == 400
     assert "too large" in response.json()["detail"]
+
+
+def test_tune_endpoint_handles_boolean_features_with_missing_values(monkeypatch):
+    monkeypatch.setattr(
+        "routes.models.save_experiment",
+        lambda experiment: None,
+    )
+
+    tuning = {
+        "model_type": "logistic_regression",
+        "search_method": "grid",
+        "param_grid": {
+            "model__C": [0.1, 1.0],
+        },
+        "cv": 3,
+        "scoring": "accuracy",
+    }
+
+    response = client.post(
+        "/api/models/tune",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "test_size": "0.2",
+            "tuning": json.dumps(tuning),
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+
+    assert result["model"] == "Logistic Regression"
+    assert result["search_method"] == "grid"
+    assert "accuracy" in result["metrics"]
+
+
+def test_tune_endpoint_handles_boolean_features(monkeypatch):
+    sample_csv = b"is_member,age,purchased\n" + b"".join(
+        f"{str(i % 2 == 0)},{20 + i},{i % 2}\n".encode() for i in range(30)
+    )
+
+    monkeypatch.setattr(
+        "routes.models.download_file",
+        lambda storage_key: sample_csv,
+    )
+    monkeypatch.setattr(
+        "routes.models.save_experiment",
+        lambda experiment: None,
+    )
+
+    tuning = {
+        "model_type": "logistic_regression",
+        "search_method": "grid",
+        "param_grid": {
+            "model__C": [0.1, 1.0],
+        },
+        "cv": 3,
+        "scoring": "accuracy",
+    }
+
+    response = client.post(
+        "/api/models/tune",
+        data={
+            "dataset_id": "test-dataset-id",
+            "target_column": "purchased",
+            "task_type": "classification",
+            "test_size": "0.2",
+            "tuning": json.dumps(tuning),
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+
+    assert result["model"] == "Logistic Regression"
+    assert result["search_method"] == "grid"
+    assert "accuracy" in result["metrics"]

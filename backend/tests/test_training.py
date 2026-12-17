@@ -1,12 +1,13 @@
-from datetime import UTC, datetime
 import json
+from datetime import UTC, datetime
 
 import pandas as pd
 import pytest
 from fastapi import HTTPException
 from schemas.preprocessing import DuplicatesConfig, PreprocessingConfig
-from tests.support import client
 from training import train_baseline_model
+
+from tests.support import client
 
 
 def test_train_baseline_classification():
@@ -533,3 +534,28 @@ def test_training_preserves_duplicates_when_disabled():
 
     assert result["duplicates_removed"] == 0
     assert result["train_rows"] + result["test_rows"] == 12
+
+
+def test_training_handles_boolean_features_with_missing_values():
+    df = pd.DataFrame(
+        {
+            "is_member": pd.Series(
+                [True, False, pd.NA, True, False] * 4,
+                dtype="boolean",
+            ),
+            "age": list(range(20, 40)),
+            "target": [0, 1] * 10,
+        }
+    )
+
+    result = train_baseline_model(
+        df=df,
+        target_column="target",
+        task_type="classification",
+        preprocessing_config=PreprocessingConfig(),
+    )
+
+    assert result["task_type"] == "classification"
+    assert result["feature_count"] == 2
+    assert result["train_rows"] + result["test_rows"] == 20
+    assert "accuracy" in result["metrics"]

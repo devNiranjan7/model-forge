@@ -145,7 +145,7 @@ def tune_model(
     if not 1 <= n_iter <= 30:
         raise ValueError("Randomized search iterations must be between 1 and 30.")
 
-    combinations = validate_search_space(model_type, param_grid,search_method)
+    combinations = validate_search_space(model_type, param_grid, search_method)
 
     config = preprocessing_config or PreprocessingConfig()
     data, duplicates_removed = remove_duplicate_rows(df, config.duplicates)
