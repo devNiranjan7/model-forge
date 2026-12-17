@@ -1,6 +1,6 @@
 "use client";
 
-import EvaluationPanel from "./EvaluationPanel.js";
+import LazyEvaluationPanel from "./LazyEvaluationPanel.js";
 import PredictionPanel from "./PredictionPanel.js";
 import BatchPredictionPanel from "./BatchPredictionPanel.js";
 
@@ -168,58 +168,72 @@ export default function DashboardModals({
                                 <h4 className="mb-3 mt-5 text-sm font-semibold text-gray-700">
                                     Best Hyperparameters
                                 </h4>
-                                <div className="overflow-x-auto rounded-xl border border-gray-200">
-                                    <table className="w-full text-sm">
-                                        <tbody>
-                                            {Object.entries(
-                                                selectedExperiment.best_params ||
-                                                    {},
-                                            ).map(([parameter, value]) => (
-                                                <tr
-                                                    key={parameter}
-                                                    className="border-b border-gray-100 last:border-0"
-                                                >
-                                                    <td className="px-4 py-3 font-medium text-gray-700">
-                                                        {parameter.replace(
-                                                            "model__",
-                                                            "",
-                                                        )}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-gray-600">
-                                                        {value === null
-                                                            ? "null"
-                                                            : String(value)}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                {Object.keys(
+                                    selectedExperiment.best_params || {},
+                                ).length > 0 ? (
+                                    <div className="overflow-x-auto rounded-xl border border-gray-200">
+                                        <table className="w-full text-sm">
+                                            <tbody>
+                                                {Object.entries(
+                                                    selectedExperiment.best_params,
+                                                ).map(([parameter, value]) => (
+                                                    <tr
+                                                        key={parameter}
+                                                        className="border-b border-gray-100 last:border-0"
+                                                    >
+                                                        <td className="px-4 py-3 font-medium text-gray-700">
+                                                            {parameter.replace(
+                                                                "model__",
+                                                                "",
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-3 text-gray-600">
+                                                            {value === null
+                                                                ? "null"
+                                                                : String(value)}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <p className="rounded-xl border border-gray-200 p-4 text-sm text-gray-500">
+                                        No hyperparameter details available.
+                                    </p>
+                                )}
                             </div>
                         )}
                         <div className="mt-6">
                             <h3 className="mb-3 text-sm font-semibold text-gray-700">
                                 Evaluation metrics
                             </h3>
-                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                                {Object.entries(
-                                    selectedExperiment.metrics || {},
-                                ).map(([metric, value]) => (
-                                    <div
-                                        key={metric}
-                                        className="rounded-xl border border-gray-200 p-4"
-                                    >
-                                        <p className="text-xs uppercase text-gray-500">
-                                            {metric.replaceAll("_", " ")}
-                                        </p>
-                                        <p className="mt-2 text-lg font-semibold text-gray-900">
-                                            {value == null
-                                                ? "—"
-                                                : Number(value).toFixed(4)}
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
+                            {Object.keys(selectedExperiment.metrics || {})
+                                .length > 0 ? (
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                    {Object.entries(
+                                        selectedExperiment.metrics,
+                                    ).map(([metric, value]) => (
+                                        <div
+                                            key={metric}
+                                            className="rounded-xl border border-gray-200 p-4"
+                                        >
+                                            <p className="text-xs uppercase text-gray-500">
+                                                {metric.replaceAll("_", " ")}
+                                            </p>
+                                            <p className="mt-2 text-lg font-semibold text-gray-900">
+                                                {value == null
+                                                    ? "—"
+                                                    : Number(value).toFixed(4)}
+                                            </p>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="rounded-xl border border-gray-200 p-4 text-sm text-gray-500">
+                                    No evaluation metrics available.
+                                </p>
+                            )}
                         </div>
                         <PredictionPanel
                             experimentId={selectedExperiment.experiment_id}
@@ -231,7 +245,7 @@ export default function DashboardModals({
                             experimentId={selectedExperiment.experiment_id}
                             getToken={getToken}
                         />
-                        <EvaluationPanel
+                        <LazyEvaluationPanel
                             evaluation={experimentEvaluation}
                             isLoading={isLoadingEvaluation}
                             error={evaluationError}

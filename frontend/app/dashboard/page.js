@@ -7,8 +7,6 @@ import OverviewCard from "./components/OverviewCard.js";
 import DashboardHeader from "./components/DashboardHeader.js";
 import SavedDatasets from "./components/SavedDatasets.js";
 import TrainingPanel from "./components/TrainingPanel.js";
-import DatasetAnalysis from "./components/DatasetAnalysis.js";
-import ExperimentWorkspace from "./components/ExperimentWorkspace.js";
 import DashboardModals from "./components/DashboardModals.js";
 import {
     deleteDataset,
@@ -25,10 +23,32 @@ import { useAuth } from "@clerk/nextjs";
 import TuningPanel from "./components/TuningPanel.js";
 import { DEFAULT_PARAM_GRIDS, TUNING_MODELS } from "../../lib/tuning.js";
 
+import dynamic from "next/dynamic";
+
+const DatasetAnalysis = dynamic(
+    () => import("./components/DatasetAnalysis.js"),
+    {
+        loading: () => (
+            <div className="py-8 text-center text-sm text-gray-500">
+                Loading dataset analysis...
+            </div>
+        ),
+    },
+);
+const ExperimentWorkspace = dynamic(
+    () => import("./components/ExperimentWorkspace.js"),
+    {
+        loading: () => (
+            <div className="py-8 text-center text-sm text-gray-500">
+                Loading experiment workspace...
+            </div>
+        ),
+    },
+);
+
 export default function Home() {
     const { getToken, isLoaded, isSignedIn } = useAuth();
     const [dataset, setDataset] = useState(null);
-    const [selectedFile, setSelectedFile] = useState(null);
     const [trainingResult, setTrainingResult] = useState(null);
     const [selectedHistogram, setSelectedHistogram] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("");
@@ -112,6 +132,8 @@ export default function Home() {
 
     const analysisRef = useRef(null);
     const comparisonRef = useRef(null);
+    const experimentRequestRef = useRef(0);
+    const datasetRequestRef = useRef(0);
 
     useEffect(() => {
         const firstModel = TUNING_MODELS[taskType][0].value;
@@ -124,6 +146,8 @@ export default function Home() {
 
         setTuningResult(null);
         setTuningError("");
+        setTrainingResult(null);
+        setTrainingError("");
     }, [taskType]);
 
     const filteredExperiments = activeDatasetId
@@ -315,13 +339,24 @@ export default function Home() {
     ];
 
     function handleUploadSuccess(data) {
+        datasetRequestRef.current += 1;
+        setLoadingDatasetId(null);
+        experimentRequestRef.current += 1;
+        setIsLoadingExperimentDetails(false);
+        setIsLoadingEvaluation(false);
         setDataset(data);
         setActiveDatasetId(data.dataset_id);
         setSelectedExperimentIds([]);
         setExperimentSelectionError("");
         setIsComparisonActive(false);
+        setSelectedExperiment(null);
+        setExperimentEvaluation(null);
+        setExperimentDetailsError("");
+        setEvaluationError("");
         setTrainingResult(null);
         setTrainingError("");
+        setTuningResult(null);
+        setTuningError("");
         setTargetColumn("");
         fetchSavedDatasets();
         analysisRef.current?.scrollIntoView({
@@ -331,38 +366,53 @@ export default function Home() {
     }
 
     async function handleLoadSavedDataset(datasetId) {
+        const requestId = ++datasetRequestRef.current;
         setLoadingDatasetId(datasetId);
         setDatasetsError("");
         try {
             const data = await getDataset(getToken, datasetId);
+            if (requestId !== datasetRequestRef.current) return;
+            experimentRequestRef.current += 1;
+            setIsLoadingExperimentDetails(false);
+            setIsLoadingEvaluation(false);
             setDataset(data);
             setActiveDatasetId(data.dataset_id);
             setSelectedExperimentIds([]);
             setExperimentSelectionError("");
             setIsComparisonActive(false);
-            setSelectedFile(null);
+            setSelectedExperiment(null);
+            setExperimentEvaluation(null);
+            setExperimentDetailsError("");
+            setEvaluationError("");
             setTrainingResult(null);
             setTrainingError("");
+            setTuningResult(null);
+            setTuningError("");
             setTargetColumn("");
             analysisRef.current?.scrollIntoView({
                 behavior: "smooth",
                 block: "start",
             });
         } catch (error) {
+            if (requestId !== datasetRequestRef.current) return;
             setDatasetsError(error.message);
         } finally {
-            setLoadingDatasetId(null);
+            if (requestId === datasetRequestRef.current) {
+                setLoadingDatasetId(null);
+            }
         }
     }
 
     async function handleTrainModel(event) {
         event.preventDefault();
-        if (!activeDatasetId || !targetColumn || isTraining) {
+        if (!activeDatasetId || !targetColumn || isTraining || isTuning) {
             return;
         }
         setIsTraining(true);
         setTrainingError("");
         setTrainingResult(null);
+        setTuningResult(null);
+        setTuningError("");
         try {
             const data = await trainModel(getToken, {
                 dataset_id: activeDatasetId,
@@ -385,12 +435,14 @@ export default function Home() {
     }
 
     async function handleTuneModel() {
-        if (!activeDatasetId || !targetColumn || isTuning) {
+        if (!activeDatasetId || !targetColumn || isTuning || isTraining) {
             return;
         }
         setIsTuning(true);
         setTuningError("");
         setTuningResult(null);
+        setTrainingResult(null);
+        setTrainingError("");
         try {
             const data = await tuneModel(getToken, {
                 dataset_id: activeDatasetId,
@@ -439,32 +491,53 @@ export default function Home() {
     }, [getToken]);
 
     async function fetchExperimentDetails(experimentId) {
+        const requestId = ++experimentRequestRef.current;
+
         setIsLoadingExperimentDetails(true);
         setExperimentDetailsError("");
         setSelectedExperiment(null);
         setExperimentEvaluation(null);
         setIsLoadingEvaluation(true);
         setEvaluationError("");
+
         try {
             const experiment = await getExperiment(getToken, experimentId);
+            if (requestId !== experimentRequestRef.current) return;
             setSelectedExperiment(experiment);
             try {
                 const evaluation = await getExperimentEvaluation(
                     getToken,
                     experimentId,
                 );
+                if (requestId !== experimentRequestRef.current) return;
                 setExperimentEvaluation(evaluation);
             } catch (error) {
+                if (requestId !== experimentRequestRef.current) return;
                 setEvaluationError(error.message);
             } finally {
-                setIsLoadingEvaluation(false);
+                if (requestId === experimentRequestRef.current) {
+                    setIsLoadingEvaluation(false);
+                }
             }
         } catch (error) {
+            if (requestId !== experimentRequestRef.current) return;
             setExperimentDetailsError(error.message);
             setIsLoadingEvaluation(false);
         } finally {
-            setIsLoadingExperimentDetails(false);
+            if (requestId === experimentRequestRef.current) {
+                setIsLoadingExperimentDetails(false);
+            }
         }
+    }
+
+    function closeExperimentDetails() {
+        experimentRequestRef.current += 1;
+        setSelectedExperiment(null);
+        setExperimentEvaluation(null);
+        setExperimentDetailsError("");
+        setEvaluationError("");
+        setIsLoadingExperimentDetails(false);
+        setIsLoadingEvaluation(false);
     }
 
     async function handleDeleteExperiment(experimentId) {
@@ -472,6 +545,7 @@ export default function Home() {
             "Are you sure you want to delete this experiment? This action cannot be undone.",
         );
         if (!confirmed) return;
+        if (deletingExperimentId) return;
         setDeletingExperimentId(experimentId);
         setExperimentsError("");
         try {
@@ -482,9 +556,7 @@ export default function Home() {
                 ),
             );
             if (selectedExperiment?.experiment_id === experimentId) {
-                setSelectedExperiment(null);
-                setExperimentEvaluation(null);
-                setEvaluationError("");
+                closeExperimentDetails();
             }
             setSelectedExperimentIds((prev) =>
                 prev.filter((id) => id !== experimentId),
@@ -497,6 +569,14 @@ export default function Home() {
     }
 
     async function handleDeleteDataset(datasetId) {
+        if (loadingDatasetId === datasetId) {
+            datasetRequestRef.current += 1;
+            setLoadingDatasetId(null);
+        }
+        experimentRequestRef.current += 1;
+        setIsLoadingExperimentDetails(false);
+        setIsLoadingEvaluation(false);
+        if (deletingDatasetId) return;
         setDeletingDatasetId(datasetId);
         setDatasetsError("");
         try {
@@ -507,10 +587,15 @@ export default function Home() {
                 setSelectedExperimentIds([]);
                 setExperimentSelectionError("");
                 setIsComparisonActive(false);
-                setSelectedFile(null);
+                setSelectedExperiment(null);
+                setExperimentEvaluation(null);
+                setExperimentDetailsError("");
+                setEvaluationError("");
                 setTrainingResult(null);
                 setTrainingError("");
                 setTargetColumn("");
+                setTuningResult(null);
+                setTuningError("");
             }
             await fetchSavedDatasets();
         } catch (error) {
@@ -621,10 +706,8 @@ export default function Home() {
     }
 
     useEffect(() => {
-        if (!isLoaded) return;
-        if (!isSignedIn) {
-            return;
-        }
+        if (!isLoaded || !isSignedIn) return;
+
         fetchSavedDatasets();
         fetchExperiments();
     }, [isLoaded, isSignedIn, fetchSavedDatasets, fetchExperiments]);
@@ -633,7 +716,7 @@ export default function Home() {
         if (!selectedExperiment) return;
         function handleKeyDown(event) {
             if (event.key === "Escape") {
-                setSelectedExperiment(null);
+                closeExperimentDetails();
             }
         }
         window.addEventListener("keydown", handleKeyDown);
@@ -691,10 +774,7 @@ export default function Home() {
                     <div className="rounded-2xl border border-(--border) bg-white p-6 sm:p-8">
                         <DatasetUploader
                             onUploadSuccess={handleUploadSuccess}
-                            onFileSelected={(file) => {
-                                setSelectedFile(file);
-                                setTrainingResult(null);
-                            }}
+                            onFileSelected={() => setTrainingResult(null)}
                         />
                     </div>
                 </section>
@@ -728,24 +808,44 @@ export default function Home() {
                     taskType={taskType}
                     testSize={testSize}
                     preprocessingConfig={preprocessingConfig}
-                    onPreprocessingConfigChange={setPreprocessingConfig}
+                    onPreprocessingConfigChange={(value) => {
+                        setPreprocessingConfig(value);
+                        setTrainingResult(null);
+                        setTrainingError("");
+                        setTuningResult(null);
+                        setTuningError("");
+                    }}
                     isTraining={isTraining}
                     trainingError={trainingError}
                     trainingResult={trainingResult}
-                    onTargetColumnChange={setTargetColumn}
+                    onTargetColumnChange={(value) => {
+                        setTargetColumn(value);
+                        setTrainingResult(null);
+                        setTrainingError("");
+                        setTuningResult(null);
+                        setTuningError("");
+                    }}
                     onTaskTypeChange={setTaskType}
-                    onTestSizeChange={setTestSize}
+                    onTestSizeChange={(value) => {
+                        setTestSize(value);
+                        setTrainingResult(null);
+                        setTrainingError("");
+                        setTuningResult(null);
+                        setTuningError("");
+                    }}
                     onTrain={handleTrainModel}
                 />
-                <TuningPanel
-                    taskType={taskType}
-                    tuningConfig={tuningConfig}
-                    onTuningConfigChange={setTuningConfig}
-                    isTuning={isTuning}
-                    tuningError={tuningError}
-                    tuningResult={tuningResult}
-                    onTune={handleTuneModel}
-                />
+                {dataset && activeDatasetId && (
+                    <TuningPanel
+                        taskType={taskType}
+                        tuningConfig={tuningConfig}
+                        onTuningConfigChange={setTuningConfig}
+                        isTuning={isTuning}
+                        tuningError={tuningError}
+                        tuningResult={tuningResult}
+                        onTune={handleTuneModel}
+                    />
+                )}
                 <ExperimentWorkspace
                     comparisonRef={comparisonRef}
                     state={{
@@ -794,7 +894,7 @@ export default function Home() {
                     evaluationError={evaluationError}
                     getToken={getToken}
                     isFilterModalOpen={isFilterModalOpen}
-                    onCloseExperiment={() => setSelectedExperiment(null)}
+                    onCloseExperiment={closeExperimentDetails}
                     onCloseFilter={closeFilterModal}
                     draftFilters={{
                         draftModelFilter,

@@ -45,7 +45,11 @@ def get_scoring_method(scoring: str, task_type: str) -> str:
     return scoring
 
 
-def validate_search_space(model_type: str, param_grid: dict) -> int:
+def validate_search_space(
+    model_type: str,
+    param_grid: dict,
+    search_method: str,
+) -> int:
     allowed_params = get_model_config(model_type)["allowed_params"]
     if not param_grid:
         raise ValueError("Atleast one hyperparameter is required.")
@@ -62,9 +66,9 @@ def validate_search_space(model_type: str, param_grid: dict) -> int:
             )
 
     combinations = prod(len(values) for values in param_grid.values())
-    if combinations > 100:
+    if search_method == "grid" and combinations > 100:
         raise ValueError(
-            "Grid search space is too large. Maximum 100 combinations allowed"
+            "Grid search space is too large. Maximum 100 combinations allowed."
         )
 
     return combinations
@@ -139,9 +143,9 @@ def tune_model(
         raise ValueError("Search method must be 'grid' or 'randomized'.")
 
     if not 1 <= n_iter <= 30:
-        raise ValueError("Randomized search iterations must be between 1 and 50.")
+        raise ValueError("Randomized search iterations must be between 1 and 30.")
 
-    combinations = validate_search_space(model_type, param_grid)
+    combinations = validate_search_space(model_type, param_grid,search_method)
 
     config = preprocessing_config or PreprocessingConfig()
     data, duplicates_removed = remove_duplicate_rows(df, config.duplicates)

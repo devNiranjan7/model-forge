@@ -135,7 +135,7 @@ const benefits = [
 function SectionLabel({ children }) {
     return (
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-green-200 bg-green-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-green-800">
-            <span className="h-2 w-2 rounded-full bg-green-600" />
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green-600" />
             {children}
         </div>
     );
@@ -145,11 +145,12 @@ function PrimaryButton({ children, href = "/sign-up" }) {
     return (
         <Link
             href={href}
-            className="group inline-flex items-center justify-center gap-2 rounded-xl bg-green-800 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-green-900/10 transition hover:-translate-y-0.5 hover:bg-green-900"
+            className="group inline-flex items-center justify-center gap-2 rounded-xl bg-green-800 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-green-900/10 transition hover:-translate-y-0.5 hover:bg-green-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
         >
             {children}
             <ArrowRight
                 size={17}
+                aria-hidden="true"
                 className="transition-transform group-hover:translate-x-1"
             />
         </Link>
@@ -164,7 +165,7 @@ function ProductPreview() {
                 <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
                     <div className="flex items-center gap-2">
                         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-green-900 text-white">
-                            <BarChart3 size={17} />
+                            <BarChart3 size={17} aria-hidden="true"/>
                         </div>
                         <div>
                             <p className="text-sm font-bold text-gray-900">
@@ -176,7 +177,10 @@ function ProductPreview() {
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <span className="h-2 w-2 rounded-full bg-green-500" />
+                        <span
+    aria-hidden="true"
+    className="h-2 w-2 rounded-full bg-green-500"
+/>
                         <span className="text-xs text-gray-500">Workspace</span>
                     </div>
                 </div>
@@ -199,16 +203,17 @@ function ProductPreview() {
                                         : "text-gray-500"
                                 }`}
                             >
-                                {index === 0 && <BarChart3 size={13} />}
-                                {index === 1 && <Database size={13} />}
-                                {index === 2 && <FlaskConical size={13} />}
-                                {index === 3 && <GitCompareArrows size={13} />}
+                                {index === 0 && <BarChart3 size={13} aria-hidden="true"/>}
+                                {index === 1 && <Database size={13} aria-hidden="true"/>}
+                                {index === 2 && <FlaskConical size={13} aria-hidden="true"/>}
+                                {index === 3 && <GitCompareArrows size={13} aria-hidden="true"/>}
                                 <span>{item}</span>
                             </div>
                         ))}
                         <div className="mt-10 rounded-lg bg-green-950 p-3 text-white">
                             <Sparkles
                                 size={15}
+                                aria-hidden="true"
                                 className="mb-2 text-green-300"
                             />
                             <p className="text-[10px] font-semibold">
@@ -250,6 +255,7 @@ function ProductPreview() {
                                 >
                                     <stat.icon
                                         size={16}
+                                        aria-hidden="true"
                                         className="mb-3 text-green-700"
                                     />
                                     <p className="text-lg font-bold text-gray-900 sm:text-2xl">
@@ -275,7 +281,11 @@ function ProductPreview() {
                                     Regression
                                 </span>
                             </div>
-                            <div className="flex h-24 items-end gap-3 border-b border-gray-100 px-2 sm:h-28">
+                            <div
+                                role="img"
+                                aria-label="Illustrative model performance chart with ten comparison bars"
+                                className="flex h-24 items-end gap-3 border-b border-gray-100 px-2 sm:h-28"
+                            >
                                 {[48, 72, 58, 90, 68, 100, 78, 86, 65, 95].map(
                                     (height, index) => (
                                         <div
@@ -293,7 +303,7 @@ function ProductPreview() {
                             </div>
                         </div>
                         <div className="mt-3 flex items-center gap-2 rounded-lg bg-green-50 p-3">
-                            <Check size={15} className="text-green-700" />
+                            <Check size={15} aria-hidden="true" className="text-green-700" />
                             <p className="text-[9px] text-green-900 sm:text-[10px]">
                                 Your experiments, organized in one place.
                             </p>
@@ -303,7 +313,7 @@ function ProductPreview() {
             </div>
             <div className="absolute -bottom-5 -left-5 hidden items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-xl sm:flex">
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-green-100 text-green-800">
-                    <GitCompareArrows size={20} />
+                    <GitCompareArrows size={20} aria-hidden="true"/>
                 </div>
                 <div>
                     <p className="text-xs font-bold text-gray-900">
@@ -321,12 +331,25 @@ function ProductPreview() {
 export default function HomePage() {
     return (
         <main className="overflow-hidden bg-[#fcfdfb] text-gray-900">
+            <a
+                href="#main-content"
+                className="sr-only rounded-lg bg-green-800 px-4 py-3 font-semibold text-white focus:not-sr-only focus:absolute focus:left-5 focus:top-5 focus:z-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
+            >
+                Skip to main content
+            </a>
             <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/90 backdrop-blur-xl">
-                <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8 lg:px-12">
-                    <Link href="/" className="flex items-center">
+                <nav
+                    aria-label="Main navigation"
+                    className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8 lg:px-12"
+                >
+                    <Link
+                        href="/"
+                        aria-label="ModelForge home"
+                        className="flex items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
+                    >
                         <Image
                             src="/model-forge-image.png"
-                            alt="ModelForge"
+                            alt=""
                             width={240}
                             height={96}
                             priority
@@ -336,19 +359,19 @@ export default function HomePage() {
                     <div className="hidden items-center gap-8 md:flex">
                         <Link
                             href="#features"
-                            className="text-sm font-medium text-gray-600 transition hover:text-green-800"
+                            className="text-sm font-medium text-gray-600 transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                         >
                             Features
                         </Link>
                         <Link
                             href="#workflow"
-                            className="text-sm font-medium text-gray-600 transition hover:text-green-800"
+                            className="text-sm font-medium text-gray-600 transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                         >
                             How it works
                         </Link>
                         <Link
                             href="#why-modelforge"
-                            className="text-sm font-medium text-gray-600 transition hover:text-green-800"
+                            className="text-sm font-medium text-gray-600 transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                         >
                             Why ModelForge
                         </Link>
@@ -357,7 +380,7 @@ export default function HomePage() {
                         <Show when="signed-out">
                             <Link
                                 href="/sign-in"
-                                className="hidden rounded-lg px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 sm:inline-flex"
+                                className="hidden rounded-lg px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800 sm:inline-flex"
                             >
                                 Sign in
                             </Link>
@@ -366,23 +389,45 @@ export default function HomePage() {
                         <Show when="signed-in">
                             <Link
                                 href="/dashboard"
-                                className="inline-flex items-center gap-2 rounded-xl bg-green-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-900"
+                                className="inline-flex items-center gap-2 rounded-xl bg-green-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                             >
                                 Open dashboard
-                                <ArrowRight size={16} />
+                                <ArrowRight size={16} aria-hidden="true" />
                             </Link>
                         </Show>
                     </div>
                 </nav>
-                <div className="border-t border-gray-100 px-5 py-3 md:hidden">
+                <nav
+                    aria-label="Mobile navigation"
+                    className="border-t border-gray-100 px-5 py-3 md:hidden"
+                >
                     <div className="flex items-center justify-center gap-7 text-xs font-medium text-gray-600">
-                        <Link href="#features">Features</Link>
-                        <Link href="#workflow">How it works</Link>
-                        <Link href="#why-modelforge">Why ModelForge</Link>
+                        <Link
+                            href="#features"
+                            className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
+                        >
+                            Features
+                        </Link>
+                        <Link
+                            href="#workflow"
+                            className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
+                        >
+                            How it works
+                        </Link>
+                        <Link
+                            href="#why-modelforge"
+                            className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
+                        >
+                            Why ModelForge
+                        </Link>
                     </div>
-                </div>
+                </nav>
             </header>
-            <section className="relative px-5 pb-24 pt-20 sm:px-8 sm:pt-28 lg:px-12 lg:pb-32">
+            <section
+                id="main-content"
+                tabIndex={-1}
+                className="relative px-5 pb-24 pt-20 sm:px-8 sm:pt-28 lg:px-12 lg:pb-32"
+            >
                 <div className="pointer-events-none absolute -right-40 -top-40 h-125 w-125 rounded-full bg-green-100/60 blur-3xl" />
                 <div className="pointer-events-none absolute -left-40 bottom-0 h-87.5 w-87.5 rounded-full bg-emerald-50 blur-3xl" />
                 <div className="relative mx-auto grid max-w-7xl items-center gap-16 lg:grid-cols-2 lg:gap-12">
@@ -405,10 +450,13 @@ export default function HomePage() {
                                 </PrimaryButton>
                                 <Link
                                     href="/sign-in"
-                                    className="inline-flex items-center gap-2 px-3 py-3 text-sm font-semibold text-gray-700 transition hover:text-green-800"
+                                    className="inline-flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-gray-700 transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                                 >
                                     Sign in
-                                    <ArrowUpRight size={16} />
+                                    <ArrowUpRight
+                                        size={16}
+                                        aria-hidden="true"
+                                    />
                                 </Link>
                             </Show>
                             <Show when="signed-in">
@@ -419,15 +467,15 @@ export default function HomePage() {
                         </div>
                         <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs text-gray-500">
                             <span className="flex items-center gap-2">
-                                <Check size={15} className="text-green-700" />
+                                <Check aria-hidden="true" size={15} className="text-green-700" />
                                 Dataset exploration
                             </span>
                             <span className="flex items-center gap-2">
-                                <Check size={15} className="text-green-700" />
+                                <Check aria-hidden="true" size={15} className="text-green-700" />
                                 Model evaluation
                             </span>
                             <span className="flex items-center gap-2">
-                                <Check size={15} className="text-green-700" />
+                                <Check aria-hidden="true" size={15} className="text-green-700" />
                                 Experiment tracking
                             </span>
                         </div>
@@ -438,7 +486,7 @@ export default function HomePage() {
             <section className="border-y border-green-100 bg-green-50/70 px-5 py-7 sm:px-8 lg:px-12">
                 <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-12 gap-y-5 text-sm font-medium text-green-950/75">
                     <span className="flex items-center gap-2">
-                        <FileSpreadsheet size={18} />
+                        <FileSpreadsheet aria-hidden="true" size={18} />
                         CSV dataset support
                     </span>
                     <span className="flex items-center gap-2">
@@ -482,7 +530,7 @@ export default function HomePage() {
                             >
                                 <div className="flex items-center justify-between">
                                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-green-50 text-green-800 transition group-hover:bg-green-800 group-hover:text-white">
-                                        <feature.icon size={23} />
+                                        <feature.icon size={23} aria-hidden="true"/>
                                     </div>
                                     <span className="text-xs font-semibold text-gray-300">
                                         {feature.number}
@@ -526,7 +574,7 @@ export default function HomePage() {
                         {workflow.map((step) => (
                             <div key={step.number} className="relative">
                                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-green-200 bg-white text-green-800 shadow-sm">
-                                    <step.icon size={23} />
+                                    <step.icon size={23} aria-hidden="true"/>
                                 </div>
                                 <p className="mt-7 text-xs font-bold tracking-widest text-green-700">
                                     STEP {step.number}
@@ -569,7 +617,7 @@ export default function HomePage() {
                                 className="rounded-2xl border border-gray-200 bg-white p-6"
                             >
                                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-green-800">
-                                    <benefit.icon size={21} />
+                                    <benefit.icon size={21} aria-hidden="true"/>
                                 </div>
                                 <h3 className="mt-5 text-base font-bold text-gray-900">
                                     {benefit.title}
@@ -596,10 +644,14 @@ export default function HomePage() {
                                     </h3>
                                 </div>
                                 <div className="rounded-lg bg-green-50 p-2.5 text-green-800">
-                                    <GitCompareArrows size={20} />
+                                    <GitCompareArrows size={20} aria-hidden="true"/>
                                 </div>
                             </div>
-                            <div className="mt-5 space-y-3">
+                            <div
+                                className="mt-5 space-y-3"
+                                role="img"
+                                aria-label="Illustrative model comparison: Random Forest 0.91, Gradient Boosting 0.87, Logistic Regression 0.78"
+                            >
                                 {[
                                     {
                                         name: "Random Forest",
@@ -676,7 +728,7 @@ export default function HomePage() {
                                     className="flex items-start gap-3 text-sm text-gray-700"
                                 >
                                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-100 text-green-800">
-                                        <Check size={13} />
+                                        <Check size={13} aria-hidden="true"/>
                                     </span>
                                     {item}
                                 </li>
@@ -687,7 +739,7 @@ export default function HomePage() {
                             className="mt-9 inline-flex items-center gap-2 text-sm font-bold text-green-800 transition hover:gap-3"
                         >
                             Explore your workspace
-                            <ArrowRight size={17} />
+                            <ArrowRight size={17} aria-hidden="true" />
                         </Link>
                     </div>
                 </div>
@@ -698,7 +750,7 @@ export default function HomePage() {
                     <div className="pointer-events-none absolute -bottom-40 -left-20 h-80 w-80 rounded-full bg-green-800/30 blur-2xl" />
                     <div className="relative mx-auto max-w-2xl">
                         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-green-800 text-green-100">
-                            <Sparkles size={23} />
+                            <Sparkles size={23} aria-hidden="true"/>
                         </div>
                         <h2 className="mt-7 text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
                             Your next experiment starts here.
@@ -712,14 +764,14 @@ export default function HomePage() {
                             <Show when="signed-out">
                                 <Link
                                     href="/sign-up"
-                                    className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-green-950 transition hover:-translate-y-0.5 hover:bg-green-50"
+                                    className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-green-950 transition hover:-translate-y-0.5 hover:bg-green-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                                 >
                                     Start experimenting
-                                    <ArrowRight size={17} />
+                                    <ArrowRight size={17} aria-hidden="true" />
                                 </Link>
                                 <Link
                                     href="/sign-in"
-                                    className="inline-flex items-center rounded-xl border border-green-700 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-green-900"
+                                    className="inline-flex items-center rounded-xl border border-green-700 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-green-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                                 >
                                     Sign in
                                 </Link>
@@ -727,10 +779,10 @@ export default function HomePage() {
                             <Show when="signed-in">
                                 <Link
                                     href="/dashboard"
-                                    className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-green-950 transition hover:bg-green-50"
+                                    className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-green-950 transition hover:bg-green-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                                 >
                                     Open dashboard
-                                    <ArrowRight size={17} />
+                                    <ArrowRight size={17} aria-hidden="true" />
                                 </Link>
                             </Show>
                         </div>
@@ -740,10 +792,14 @@ export default function HomePage() {
             <footer className="border-t border-gray-200 bg-white px-5 py-10 sm:px-8 lg:px-12">
                 <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 sm:flex-row">
                     <div className="flex flex-col items-center gap-2 sm:items-start">
-                        <Link href="/">
+                        <Link
+                            href="/"
+                            aria-label="ModelForge home"
+                            className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
+                        >
                             <Image
                                 src="/model-forge-image.png"
-                                alt="ModelForge"
+                                alt=""
                                 width={160}
                                 height={36}
                                 className="h-9 w-auto object-contain"
@@ -753,29 +809,32 @@ export default function HomePage() {
                             Build thoughtfully. Experiment confidently.
                         </p>
                     </div>
-                    <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-gray-500">
+                    <nav
+                        aria-label="Footer navigation"
+                        className="flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-gray-500"
+                    >
                         <Link
                             href="#features"
-                            className="transition hover:text-green-800"
+                            className="rounded-sm transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                         >
                             Features
                         </Link>
                         <Link
                             href="#workflow"
-                            className="transition hover:text-green-800"
+                            className="rounded-sm transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                         >
                             How it works
                         </Link>
                         <Link
                             href="#why-modelforge"
-                            className="transition hover:text-green-800"
+                            className="rounded-sm transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                         >
                             Why ModelForge
                         </Link>
                         <Show when="signed-out">
                             <Link
                                 href="/sign-in"
-                                className="transition hover:text-green-800"
+                                className="rounded-sm transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                             >
                                 Sign in
                             </Link>
@@ -783,12 +842,12 @@ export default function HomePage() {
                         <Show when="signed-in">
                             <Link
                                 href="/dashboard"
-                                className="transition hover:text-green-800"
+                                className="rounded-sm transition hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800"
                             >
                                 Dashboard
                             </Link>
                         </Show>
-                    </div>
+                    </nav>
                     <p className="text-xs text-gray-400">
                         © <CurrentYear /> ModelForge
                     </p>

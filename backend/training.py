@@ -151,7 +151,14 @@ def train_baseline_model(
                 status_code=400,
                 detail="Classification target has more than 50 classes. Choose a suitable target column.",
             )
-
+    if len(data) < 10:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "At least 10 rows are required for training "
+                "after removing missing or invalid target values."
+            ),
+        )
     features = data.drop(columns=[target_column])
     if features.empty:
         raise HTTPException(

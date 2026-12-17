@@ -167,6 +167,7 @@ export default function ExperimentWorkspace({ comparisonRef, state, actions }) {
                                                         experiment,
                                                     )
                                                 }
+                                                aria-label={`Select ${experiment.model} experiment for comparison`}
                                                 className="h-4 w-4 cursor-pointer accent-blue-600"
                                             />
                                             <h3 className="font-semibold text-gray-900">
@@ -353,6 +354,7 @@ export default function ExperimentWorkspace({ comparisonRef, state, actions }) {
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart
                                         data={comparisonChartData}
+                                        accessibilityLayer
                                         margin={{
                                             top: 10,
                                             right: 20,

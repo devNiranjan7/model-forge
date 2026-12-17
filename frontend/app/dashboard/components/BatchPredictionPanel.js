@@ -87,12 +87,16 @@ export default function BatchPredictionPanel({ experimentId, getToken }) {
                         id="batch-prediction-file"
                         type="file"
                         accept=".csv,text/csv"
+                        aria-describedby="batch-prediction-help"
                         onChange={handleFileChange}
                         disabled={isPredicting}
-                        className="block w-full cursor-pointer rounded-lg border border-gray-200 bg-white text-sm text-gray-600 file:mr-4 file:border-0 file:bg-gray-100 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="block w-full cursor-pointer rounded-lg border border-gray-200 bg-white text-sm text-gray-600 file:mr-4 file:border-0 file:bg-gray-100 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-60 disabled:bg-gray-100 disabled:file:cursor-not-allowed"
                     />
                 </div>
-                <div className="rounded-lg bg-gray-50 p-3">
+                <div
+                    id="batch-prediction-help"
+                    className="rounded-lg bg-gray-50 p-3"
+                >
                     <p className="text-xs text-gray-600">
                         Maximum file size: <strong>10 MB</strong>
                     </p>
@@ -105,7 +109,11 @@ export default function BatchPredictionPanel({ experimentId, getToken }) {
                     </p>
                 </div>
                 {file && (
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3">
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3"
+                    >
                         <div className="min-w-0">
                             <p className="truncate text-sm font-medium text-gray-800">
                                 {file.name}
@@ -133,12 +141,19 @@ export default function BatchPredictionPanel({ experimentId, getToken }) {
                     </div>
                 )}
                 {error && (
-                    <div className="rounded-xl border border-red-200 bg-red-50 p-3">
+                    <div
+                        role="alert"
+                        className="rounded-xl border border-red-200 bg-red-50 p-3"
+                    >
                         <p className="text-sm text-red-700">{error}</p>
                     </div>
                 )}
                 {isDownloaded && (
-                    <div className="rounded-xl border border-green-200 bg-green-50 p-3">
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="rounded-xl border border-green-200 bg-green-50 p-3"
+                    >
                         <p className="text-sm font-medium text-green-800">
                             Batch predictions generated and downloaded
                             successfully.

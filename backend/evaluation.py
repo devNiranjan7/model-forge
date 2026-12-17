@@ -48,11 +48,11 @@ def evaluate_classification(holdout: dict) -> dict:
         positive_label = labels[1]
         binary_targets = (np.asarray(y_test) == positive_label).astype(int)
         if len(np.unique(binary_targets)) == 2:
-            fpr, tpr, thresholds = roc_curve(
+            fpr, tpr, _ = roc_curve(
                 binary_targets,
                 positive_probabilities,
             )
-            precision, recall, pr_thresholds = precision_recall_curve(
+            precision, recall, _ = precision_recall_curve(
                 binary_targets,
                 positive_probabilities,
             )

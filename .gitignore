@@ -6,6 +6,12 @@ __pycache__/
 .coverage
 htmlcov/
 
+
+# Python virtual environments
+venv/
+env/
+ENV/
+
 # Environment variables and secrets
 .env
 .env.*

@@ -69,6 +69,13 @@ export default function TuningPanel({
             [parameter]: value,
         }));
 
+        const entries = value.split(",").map((item) => item.trim());
+        if (entries.some((item) => item === "")) {
+            setParameterError(
+                "Remove empty values between commas in the hyperparameter search space.",
+            );
+            return;
+        }
         const parsedValues = parseParameterValues(value);
 
         onTuningConfigChange((current) => ({
@@ -83,6 +90,9 @@ export default function TuningPanel({
     }
 
     function handleTuneClick() {
+        if (parameterError) {
+            return;
+        }
         const hasEmptyParameter = Object.entries(tuningConfig.param_grid).some(
             ([parameter, values]) => {
                 const inputValue = parameterInputs[parameter] ?? "";
@@ -125,10 +135,14 @@ export default function TuningPanel({
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
                 <div>
-                    <label className="mb-2 block text-sm font-medium text-gray-700">
+                    <label
+                        htmlFor="tuning-model"
+                        className="mb-2 block text-sm font-medium text-gray-700"
+                    >
                         Model
                     </label>
                     <select
+                        id="tuning-model"
                         value={tuningConfig.model_type}
                         onChange={(event) =>
                             handleModelChange(event.target.value)
@@ -144,10 +158,14 @@ export default function TuningPanel({
                     </select>
                 </div>
                 <div>
-                    <label className="mb-2 block text-sm font-medium text-gray-700">
+                    <label
+                        htmlFor="tuning-search-method"
+                        className="mb-2 block text-sm font-medium text-gray-700"
+                    >
                         Search Method
                     </label>
                     <select
+                        id="tuning-search-method"
                         value={tuningConfig.search_method}
                         onChange={(event) =>
                             updateConfig("search_method", event.target.value)
@@ -160,10 +178,14 @@ export default function TuningPanel({
                     </select>
                 </div>
                 <div>
-                    <label className="mb-2 block text-sm font-medium text-gray-700">
+                    <label
+                        htmlFor="tuning-cv"
+                        className="mb-2 block text-sm font-medium text-gray-700"
+                    >
                         Cross-Validation Folds
                     </label>
                     <select
+                        id="tuning-cv"
                         value={tuningConfig.cv}
                         onChange={(event) =>
                             updateConfig("cv", Number(event.target.value))
@@ -180,10 +202,14 @@ export default function TuningPanel({
                 </div>
                 {tuningConfig.search_method === "randomized" && (
                     <div>
-                        <label className="mb-2 block text-sm font-medium text-gray-700">
+                        <label
+                            htmlFor="tuning-iterations"
+                            className="mb-2 block text-sm font-medium text-gray-700"
+                        >
                             Number of Iterations
                         </label>
                         <select
+                            id="tuning-iterations"
                             value={tuningConfig.n_iter}
                             onChange={(event) =>
                                 updateConfig(
@@ -204,10 +230,14 @@ export default function TuningPanel({
                 )}
             </div>
             <div className="mt-5">
-                <label className="mb-2 block text-sm font-medium text-gray-700">
+                <label
+                    htmlFor="tuning-scoring"
+                    className="mb-2 block text-sm font-medium text-gray-700"
+                >
                     Optimization Metric
                 </label>
                 <select
+                    id="tuning-scoring"
                     value={tuningConfig.scoring}
                     onChange={(event) =>
                         updateConfig("scoring", event.target.value)
@@ -266,6 +296,12 @@ export default function TuningPanel({
                                     disabled={isTuning}
                                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                                     placeholder="Enter comma-separated values"
+                                    aria-invalid={Boolean(parameterError)}
+                                    aria-describedby={
+                                        parameterError
+                                            ? "parameter-error"
+                                            : undefined
+                                    }
                                 />
                             </div>
                         ),
@@ -273,7 +309,11 @@ export default function TuningPanel({
                 </div>
             </div>
             {parameterError && (
-                <div className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <div
+                    id="parameter-error"
+                    role="alert"
+                    className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                >
                     {parameterError}
                 </div>
             )}

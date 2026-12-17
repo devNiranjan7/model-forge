@@ -1,10 +1,13 @@
+import logging
 import os
 
 import certifi
 from dotenv import load_dotenv
-from pymongo import MongoClient
+from pymongo import MongoClient, ReturnDocument
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 MONGODB_URI = os.getenv("MONGODB_URI")
 MONGODB_DATABASE = os.getenv("MONGODB_DATABASE", "modelforge")
@@ -30,8 +33,8 @@ def check_database_connection():
     try:
         client.admin.command("ping")
         return True
-    except Exception as error:  # noqa: BLE001
-        print(f"MongoDB connection failed: {error}")
+    except Exception:
+        logger.exception("MongoDB connection check failed")
         return False
 
 
@@ -50,7 +53,10 @@ def save_dataset(dataset):
 def get_user_datasets(user_id):
     return list(
         datasets_collection.find(
-            {"user_id": user_id},
+            {
+                "user_id": user_id,
+                "deletion_pending": {"$ne": True},
+            },
             {
                 "_id": 1,
                 "filename": 1,
@@ -71,6 +77,24 @@ def delete_user_dataset(dataset_id, user_id):
     return datasets_collection.delete_one({"_id": dataset_id, "user_id": user_id})
 
 
+def mark_dataset_deletion_pending(dataset_id, user_id):
+    return datasets_collection.find_one_and_update(
+        {"_id": dataset_id, "user_id": user_id},
+        {"$set": {"deletion_pending": True}},
+        return_document=ReturnDocument.AFTER,
+    )
+
+
+def finalize_dataset_deletion(dataset_id, user_id):
+    return datasets_collection.delete_one(
+        {
+            "_id": dataset_id,
+            "user_id": user_id,
+            "deletion_pending": True,
+        }
+    )
+
+
 def save_experiment(experiment):
     experiments_collection.insert_one(experiment)
     return experiment
@@ -78,12 +102,40 @@ def save_experiment(experiment):
 
 def get_user_experiments(user_id):
     return list(
-        experiments_collection.find({"user_id": user_id}).sort("created_at", -1)
+        experiments_collection.find(
+            {
+                "user_id": user_id,
+                "deletion_pending": {"$ne": True},
+            }
+        ).sort("created_at", -1)
     )
 
 
 def get_user_experiment(experiment_id, user_id):
     return experiments_collection.find_one({"_id": experiment_id, "user_id": user_id})
+
+
+def mark_experiment_deletion_pending(experiment_id, user_id):
+    return experiments_collection.find_one_and_update(
+        {
+            "_id": experiment_id,
+            "user_id": user_id,
+        },
+        {
+            "$set": {"deletion_pending": True},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+
+
+def finalize_experiment_deletion(experiment_id, user_id):
+    return experiments_collection.delete_one(
+        {
+            "_id": experiment_id,
+            "user_id": user_id,
+            "deletion_pending": True,
+        }
+    )
 
 
 def delete_user_experiment(experiment_id, user_id):

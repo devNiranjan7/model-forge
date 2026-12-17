@@ -204,15 +204,18 @@ export default function TrainingPanel({
                                                         .missing_values
                                                         .numeric_fill_value
                                                 }
-                                                onChange={(event) =>
+                                                onChange={(event) => {
+                                                    const value =
+                                                        event.target.value;
                                                     updatePreprocessingConfig(
                                                         "missing_values",
                                                         "numeric_fill_value",
-                                                        Number(
-                                                            event.target.value,
-                                                        ),
-                                                    )
-                                                }
+                                                        value === ""
+                                                            ? ""
+                                                            : Number(value),
+                                                    );
+                                                }}
+                                                required
                                                 className="w-full rounded-lg border border-(--border) bg-white p-3 text-sm"
                                             />
                                         </div>
@@ -394,15 +397,18 @@ export default function TrainingPanel({
                                                     preprocessingConfig.outliers
                                                         .factor
                                                 }
-                                                onChange={(event) =>
+                                                required
+                                                onChange={(event) => {
+                                                    const value =
+                                                        event.target.value;
                                                     updatePreprocessingConfig(
                                                         "outliers",
                                                         "factor",
-                                                        Number(
-                                                            event.target.value,
-                                                        ),
-                                                    )
-                                                }
+                                                        value === ""
+                                                            ? ""
+                                                            : Number(value),
+                                                    );
+                                                }}
                                                 className="w-full rounded-lg border border-(--border) bg-white p-3 text-sm"
                                             />
                                             <p className="mt-1 text-xs text-(--muted)">
@@ -464,15 +470,18 @@ export default function TrainingPanel({
                                                     preprocessingConfig
                                                         .feature_selection.k
                                                 }
-                                                onChange={(event) =>
+                                                onChange={(event) => {
+                                                    const value =
+                                                        event.target.value;
                                                     updatePreprocessingConfig(
                                                         "feature_selection",
                                                         "k",
-                                                        Number(
-                                                            event.target.value,
-                                                        ),
-                                                    )
-                                                }
+                                                        value === ""
+                                                            ? ""
+                                                            : Number(value),
+                                                    );
+                                                }}
+                                                required
                                                 className="w-full rounded-lg border border-(--border) bg-white p-3 text-sm"
                                             />
                                             <p className="mt-1 text-xs text-(--muted)">

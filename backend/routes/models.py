@@ -44,6 +44,11 @@ async def train_model(
     dataset = get_user_dataset(dataset_id, user_id)
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
+    if dataset.get("deletion_pending"):
+        raise HTTPException(
+            status_code=409,
+            detail="Dataset is being deleted. Please try again later.",
+        )
 
     try:
         content = download_file(dataset["storage_key"])
@@ -131,6 +136,11 @@ async def tune_model_endpoint(
 
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
+    if dataset.get("deletion_pending"):
+        raise HTTPException(
+            status_code=409,
+            detail="Dataset is being deleted. Please try again later.",
+        )
 
     try:
         content = download_file(dataset["storage_key"])

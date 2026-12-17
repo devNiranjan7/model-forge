@@ -1,15 +1,17 @@
 import csv
 import io
-from pathlib import PurePosixPath
+import logging
+import re
 
 import numpy as np
 import pandas as pd
 from artifacts import deserialize_artifact
 from auth import require_auth
 from database import (
-    delete_user_experiment,
+    finalize_experiment_deletion,
     get_user_experiment,
     get_user_experiments,
+    mark_experiment_deletion_pending,
 )
 from evaluation import (
     calculate_feature_importance,
@@ -22,6 +24,8 @@ from storage import delete_files, download_file
 
 router = APIRouter(prefix="/api/experiments", tags=["experiments"])
 
+logger = logging.getLogger(__name__)
+
 MAX_BATCH_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 MAX_BATCH_ROWS = 10_000
 
@@ -33,36 +37,50 @@ def load_experiment_artifacts(experiment: dict, user_id: str):
             status_code=409,
             detail="Evaluation artifacts are not available for this experiment.",
         )
-    expected_prefix = f"users/{user_id}/experiments/{experiment['_id']}/"
+    expected_prefix = f"users/{user_id}/experiments/{experiment['_id']}"
+    expected_keys = {
+        "model": f"{expected_prefix}/model.joblib",
+        "holdout": f"{expected_prefix}/holdout.joblib",
+        "evaluation": f"{expected_prefix}/evaluation.json",
+    }
     artifact_keys = {
         "model": artifacts.get("model_key"),
         "holdout": artifacts.get("holdout_key"),
         "evaluation": artifacts.get("evaluation_key"),
     }
-    if any(
-        not key
-        or not key.startswith(expected_prefix)
-        or PurePosixPath(key).name
-        not in {
-            "model.joblib",
-            "holdout.joblib",
-            "evaluation.json",
-        }
-        for key in artifact_keys.values()
-    ):
+    if artifact_keys != expected_keys:
+        logger.error(
+            "Invalid artifact configuration for experiment %s",
+            experiment["_id"],
+        )
         raise HTTPException(
             status_code=500,
             detail="Invalid experiment artifact configuration.",
         )
     try:
-        model = deserialize_artifact(download_file(artifact_keys["model"]))
-        holdout = deserialize_artifact(download_file(artifact_keys["holdout"]))
-    except Exception:  # noqa: BLE001
+        model_data = download_file(artifact_keys["model"])
+        holdout_data = download_file(artifact_keys["holdout"])
+    except Exception:
+        logger.exception(
+            "Failed to download artifacts for experiment %s",
+            experiment["_id"],
+        )
         raise HTTPException(
             status_code=502,
             detail="Unable to retrieve experiment artifacts.",
         ) from None
-
+    try:
+        model = deserialize_artifact(model_data)
+        holdout = deserialize_artifact(holdout_data)
+    except Exception:
+        logger.exception(
+            "Failed to deserialize artifacts for experiment %s",
+            experiment["_id"],
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to load experiment artifacts.",
+        ) from None
     return model, holdout
 
 
@@ -81,11 +99,27 @@ def load_experiment_model(experiment: dict, user_id: str):
             detail="Invalid model artifact configuration.",
         )
     try:
-        return deserialize_artifact(download_file(expected_key))
-    except Exception:  # noqa: BLE001
+        model_data = download_file(expected_key)
+    except Exception:
+        logger.exception(
+            "Failed to download model artifact for experiment %s",
+            experiment["_id"],
+        )
         raise HTTPException(
             status_code=502,
             detail="Unable to retrieve model artifact.",
+        ) from None
+
+    try:
+        return deserialize_artifact(model_data)
+    except Exception:
+        logger.exception(
+            "Failed to deserialize model artifact for experiment %s",
+            experiment["_id"],
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to load model artifact.",
         ) from None
 
 
@@ -130,6 +164,11 @@ async def evaluate_experiment(
     user_id: str = Depends(require_auth),
 ):
     experiment = get_user_experiment(experiment_id, user_id)
+    if experiment and experiment.get("deletion_pending"):
+        raise HTTPException(
+            status_code=409,
+            detail="Experiment is currently being deleted.",
+        )
     if not experiment:
         raise HTTPException(
             status_code=404,
@@ -169,40 +208,43 @@ async def export_experiment_model(
     user_id: str = Depends(require_auth),
 ):
     experiment = get_user_experiment(experiment_id, user_id)
-
+    if experiment and experiment.get("deletion_pending"):
+        raise HTTPException(
+            status_code=409,
+            detail="Experiment is currently being deleted.",
+        )
     if not experiment:
         raise HTTPException(
             status_code=404,
             detail="Experiment not found.",
         )
-
     artifacts = experiment.get("artifacts")
-
     if not artifacts or not artifacts.get("model_key"):
         raise HTTPException(
             status_code=409,
             detail="Model artifact is not available for export.",
         )
-
     expected_key = f"users/{user_id}/experiments/{experiment_id}/model.joblib"
-
     if artifacts["model_key"] != expected_key:
         raise HTTPException(
             status_code=500,
             detail="Invalid model artifact configuration.",
         )
-
     try:
         model_data = download_file(expected_key)
-    except Exception:  # noqa: BLE001
+    except Exception:
+        logger.exception(
+            "Failed to export model artifact for experiment %s",
+            experiment_id,
+        )
         raise HTTPException(
             status_code=502,
             detail="Unable to retrieve model artifact.",
         ) from None
-
-    filename = f"{experiment.get('model_type') or 'model'}.joblib"
-    filename = filename.replace(" ", "-").lower()
-
+    model_name = str(experiment.get("model_type") or "model").lower()
+    safe_model_name = re.sub(r"[^a-z0-9_-]", "-", model_name)
+    safe_model_name = safe_model_name.strip("-_") or "model"
+    filename = f"{safe_model_name}.joblib"
     return Response(
         content=model_data,
         media_type="application/octet-stream",
@@ -217,6 +259,11 @@ async def predict_experiment(
     user_id: str = Depends(require_auth),
 ):
     experiment = get_user_experiment(experiment_id, user_id)
+    if experiment and experiment.get("deletion_pending"):
+        raise HTTPException(
+            status_code=409,
+            detail="Experiment is currently being deleted.",
+        )
     if not experiment:
         raise HTTPException(
             status_code=404,
@@ -248,7 +295,7 @@ async def predict_experiment(
                     pd.Series([value]),
                     errors="coerce",
                 ).iloc[0]
-                if pd.isna(converted):
+                if pd.isna(converted) or not np.isfinite(converted):
                     raise HTTPException(
                         status_code=422,
                         detail=f"Feature '{column}' must contain a valid numeric value.",
@@ -285,11 +332,14 @@ async def predict_experiment(
             ]
 
         return response
-    except (ValueError, TypeError, KeyError) as error:
+    except (ValueError, TypeError, KeyError):
+        logger.exception(
+            "Failed to generate prediction for experiment %s", experiment_id
+        )
         raise HTTPException(
             status_code=400,
-            detail=f"Unable to generate prediction: {error}",
-        ) from error
+            detail="Unable to generate prediction. Please check the input values.",
+        ) from None
 
 
 @router.post("/{experiment_id}/predict/batch")
@@ -299,6 +349,11 @@ async def predict_experiment_batch(
     user_id: str = Depends(require_auth),
 ):
     experiment = get_user_experiment(experiment_id, user_id)
+    if experiment and experiment.get("deletion_pending"):
+        raise HTTPException(
+            status_code=409,
+            detail="Experiment is currently being deleted.",
+        )
     if not experiment:
         raise HTTPException(
             status_code=404,
@@ -344,6 +399,12 @@ async def predict_experiment_batch(
                 status_code=400,
                 detail="Duplicate column names are not allowed.",
             )
+        for row in reader:
+            if row and len(row) != len(headers):
+                raise HTTPException(
+                    status_code=400,
+                    detail="All CSV rows must have the same number of columns as the header.",
+                )
         pipeline = load_experiment_model(experiment, user_id)
         expected_columns = pipeline.named_steps["feature_cleaner"].columns_
         supplied_columns = set(headers)
@@ -358,10 +419,13 @@ async def predict_experiment_batch(
                     "unexpected_features": sorted(extra_columns),
                 },
             )
-        input_data = pd.read_csv(
-            io.BytesIO(file_data),
-            encoding="utf-8-sig",
-        )
+        try:
+            input_data = pd.read_csv(io.BytesIO(file_data))
+        except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid CSV file. Please upload a valid CSV.",
+            ) from None
         if input_data.empty:
             raise HTTPException(
                 status_code=400,
@@ -382,7 +446,9 @@ async def predict_experiment_batch(
                     input_data[column],
                     errors="coerce",
                 )
-                invalid_values = input_data[column].notna() & converted.isna()
+                invalid_values = input_data[column].notna() & (
+                    converted.isna() | ~np.isfinite(converted)
+                )
                 if invalid_values.any():
                     raise HTTPException(
                         status_code=422,
@@ -395,6 +461,14 @@ async def predict_experiment_batch(
                 )
         predictions = pipeline.predict(input_data)
         result = input_data.copy()
+        if "prediction" in result.columns:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Cannot generate prediction output because "
+                    "a feature is already named 'prediction'."
+                ),
+            )
         result["prediction"] = predictions
         if experiment["task_type"] == "classification" and hasattr(
             pipeline, "predict_proba"
@@ -402,7 +476,16 @@ async def predict_experiment_batch(
             probabilities = pipeline.predict_proba(input_data)
             for index, class_label in enumerate(pipeline.classes_):
                 column_name = f"probability_{class_label}"
+                if column_name in result.columns:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Cannot generate prediction output because "
+                            f"column '{column_name}' already exists."
+                        ),
+                    )
                 result[column_name] = probabilities[:, index]
+
         output = io.StringIO()
         result.to_csv(output, index=False)
         filename = f"{experiment_id}_predictions.csv"
@@ -423,12 +506,20 @@ async def predict_experiment_batch(
             status_code=400,
             detail="The uploaded CSV file is empty.",
         ) from None
-    except (ValueError, TypeError, KeyError) as error:
+    except (ValueError, TypeError, KeyError):
+        logger.exception(
+            "Failed to generate batch predictions for experiment %s",
+            experiment_id,
+        )
         raise HTTPException(
             status_code=400,
-            detail=f"Unable to generate batch predictions: {error}",
-        ) from error
-    except Exception:  # noqa: BLE001
+            detail="Unable to generate batch predictions. Please check the CSV data.",
+        ) from None
+    except Exception:
+        logger.exception(
+            "Unexpected error during batch prediction for experiment %s",
+            experiment_id,
+        )
         raise HTTPException(
             status_code=500,
             detail="An unexpected error occurred during batch prediction.",
@@ -440,16 +531,17 @@ async def predict_experiment_batch(
 @router.get("/{experiment_id}")
 async def get_experiment(experiment_id: str, user_id: str = Depends(require_auth)):
     experiment = get_user_experiment(experiment_id, user_id)
+    if experiment and experiment.get("deletion_pending"):
+        raise HTTPException(
+            status_code=409,
+            detail="Experiment is currently being deleted.",
+        )
     if not experiment:
         raise HTTPException(status_code=404, detail="Experiment not found.")
-
     pipeline = load_experiment_model(experiment, user_id)
-
     expected_columns = pipeline.named_steps["feature_cleaner"].columns_
     preprocessor = pipeline.named_steps["preprocessor"]
-
     numeric_columns = set(preprocessor.transformers_[0][2])
-
     feature_schema = [
         {
             "name": column,
@@ -457,7 +549,6 @@ async def get_experiment(experiment_id: str, user_id: str = Depends(require_auth
         }
         for column in expected_columns
     ]
-
     return {
         "experiment_id": experiment["_id"],
         "dataset_id": experiment["dataset_id"],
@@ -491,18 +582,72 @@ async def get_experiment(experiment_id: str, user_id: str = Depends(require_auth
 
 
 @router.delete("/{experiment_id}")
-async def delete_experiment(experiment_id: str, user_id: str = Depends(require_auth)):
-    experiment = delete_user_experiment(experiment_id, user_id)
+async def delete_experiment(
+    experiment_id: str,
+    user_id: str = Depends(require_auth),
+):
+    experiment = mark_experiment_deletion_pending(experiment_id, user_id)
     if not experiment:
-        raise HTTPException(status_code=404, detail="Experiment not found.")
-
+        raise HTTPException(
+            status_code=404,
+            detail="Experiment not found.",
+        )
     artifacts = experiment.get("artifacts", {})
     artifact_keys = [
         artifacts.get("model_key"),
         artifacts.get("holdout_key"),
         artifacts.get("evaluation_key"),
     ]
-    delete_files(artifact_keys)
+    expected_keys = [
+        f"users/{user_id}/experiments/{experiment_id}/model.joblib",
+        f"users/{user_id}/experiments/{experiment_id}/holdout.joblib",
+        f"users/{user_id}/experiments/{experiment_id}/evaluation.json",
+    ]
+    if any(
+        key is not None and key != expected
+        for key, expected in zip(artifact_keys, expected_keys)
+    ):
+        logger.error(
+            "Invalid artifact configuration during deletion of experiment %s",
+            experiment_id,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Invalid experiment artifact configuration.",
+        )
+    try:
+        delete_files(artifact_keys)
+    except Exception:
+        logger.exception(
+            "Failed to delete artifacts for experiment %s",
+            experiment_id,
+        )
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Unable to delete experiment artifacts. "
+                "The experiment is retained so deletion can be retried."
+            ),
+        ) from None
+    try:
+        result = finalize_experiment_deletion(experiment_id, user_id)
+    except Exception:
+        logger.exception(
+            "Failed to finalize deletion for experiment %s",
+            experiment_id,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Artifacts were deleted, but experiment metadata "
+                "could not be finalized. Please retry deletion."
+            ),
+        ) from None
+    if result.deleted_count == 0 and get_user_experiment(experiment_id, user_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Experiment deletion could not be finalized.",
+        )
     return {
         "message": "Experiment deleted successfully.",
         "experiment_id": experiment_id,

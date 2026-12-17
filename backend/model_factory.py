@@ -1,6 +1,7 @@
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.linear_model import LinearRegression, LogisticRegression, Ridge
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
+from sklearn.base import clone
 
 MODEL_CONFIGS = {
     "logistic_regression": {
@@ -88,7 +89,7 @@ def get_model_config(model_type: str) -> dict:
 
 
 def build_model(model_type: str):
-    return get_model_config(model_type)["model"]
+    return clone(get_model_config(model_type)["model"])
 
 
 def get_allowed_params(model_type: str) -> set[str]:

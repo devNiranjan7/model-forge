@@ -2,8 +2,10 @@ agent-detector==2.0.0
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
+boto3==1.43.124
 certifi==2026.10.23
 charset-normalizer==3.5.2
+clerk-backend-api==7.1.0
 click==8.5.0
 detect-installer==0.2.1
 dnspython==2.9.0
@@ -22,6 +24,7 @@ httpx2==2.16.0
 idna==3.20
 iniconfig==2.3.1
 Jinja2==3.1.6
+joblib==1.6.0
 markdown-it-py==4.2.0
 MarkupSafe==3.0.4
 mdurl==0.1.2
@@ -43,8 +46,9 @@ pydantic-extra-types==2.11.1
 pydantic-settings==2.16.1
 pydantic_core==2.50.1
 Pygments==2.21.0
+pymongo==4.19.0
 pytest==9.1.1
-python-dateutil==3.0.0
+python-dateutil==2.9.0.post0
 python-dotenv==1.2.4
 python-multipart==0.0.32
 PyYAML==6.0.3

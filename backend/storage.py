@@ -1,9 +1,12 @@
+import logging
 import os
 
 import boto3
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID")
 R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID")
@@ -39,8 +42,8 @@ def check_r2_connection():
     try:
         s3_client.head_bucket(Bucket=R2_BUCKET_NAME)
         return True
-    except Exception as error:  # noqa: BLE001
-        print(f"R2 connection failed: {error}")
+    except Exception:
+        logger.exception("R2 connection check failed")
         return False
 
 
@@ -60,7 +63,10 @@ def download_file(object_key: str):
         Bucket=R2_BUCKET_NAME,
         Key=object_key,
     )
-    return response["Body"].read()
+    try:
+        return response["Body"].read()
+    finally:
+        response["Body"].close()
 
 
 def delete_file(object_key: str):
@@ -71,6 +77,13 @@ def delete_file(object_key: str):
 
 
 def delete_files(object_keys: list[str]):
+    failed_keys = []
     for object_key in object_keys:
-        if object_key:
+        if not object_key:
+            continue
+        try:
             delete_file(object_key)
+        except Exception:  # noqa: BLE001
+            failed_keys.append(object_key)
+    if failed_keys:
+        raise RuntimeError(f"Failed to delete {len(failed_keys)} storage object(s).")

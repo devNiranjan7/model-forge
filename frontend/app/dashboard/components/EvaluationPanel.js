@@ -27,12 +27,13 @@ function ConfusionMatrix({ data }) {
             <table className="w-full border-separate border-spacing-1 text-center text-xs">
                 <thead>
                     <tr>
-                        <th className="p-2 text-gray-500">
+                        <th scope="col" className="p-2 text-gray-500">
                             Actual / Predicted
                         </th>
                         {data.labels.map((label) => (
                             <th
                                 key={label}
+                                scope="col"
                                 className="p-2 font-semibold text-gray-700"
                             >
                                 {label}
@@ -43,7 +44,10 @@ function ConfusionMatrix({ data }) {
                 <tbody>
                     {data.values.map((row, rowIndex) => (
                         <tr key={data.labels[rowIndex]}>
-                            <th className="p-2 font-semibold text-gray-700">
+                            <th
+                                scope="row"
+                                className="p-2 font-semibold text-gray-700"
+                            >
                                 {data.labels[rowIndex]}
                             </th>
                             {row.map((value, columnIndex) => {
@@ -78,24 +82,40 @@ function ConfusionMatrix({ data }) {
 
 function ClassificationReport({ data }) {
     if (!data) return null;
-
     const rows = Object.entries(data).filter(
         ([, values]) =>
             typeof values === "object" &&
             values !== null &&
             "precision" in values,
     );
+    if (rows.length === 0) {
+        return (
+            <p className="text-sm text-gray-500">
+                Classification report data is unavailable.
+            </p>
+        );
+    }
 
     return (
         <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
                 <thead>
                     <tr className="border-b border-gray-200 text-gray-500">
-                        <th className="p-3">Class</th>
-                        <th className="p-3">Precision</th>
-                        <th className="p-3">Recall</th>
-                        <th className="p-3">F1-score</th>
-                        <th className="p-3">Support</th>
+                        <th scope="col" className="p-3">
+                            Class
+                        </th>
+                        <th scope="col" className="p-3">
+                            Precision
+                        </th>
+                        <th scope="col" className="p-3">
+                            Recall
+                        </th>
+                        <th scope="col" className="p-3">
+                            F1-score
+                        </th>
+                        <th scope="col" className="p-3">
+                            Support
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -146,6 +166,7 @@ function CurveChart({ data, xKey, yKey, xLabel, yLabel }) {
         <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
                 <LineChart
+                    accessibilityLayer
                     data={chartData}
                     margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
                 >
@@ -215,6 +236,7 @@ function RegressionScatterChart({
         <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart
+                    accessibilityLayer
                     margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
                 >
                     <CartesianGrid strokeDasharray="3 3" />
@@ -285,6 +307,7 @@ function ResidualDistribution({ residuals }) {
         <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart
+                    accessibilityLayer
                     data={bins}
                     margin={{ top: 10, right: 10, bottom: 35, left: 0 }}
                 >
@@ -324,11 +347,21 @@ function PredictionErrorTable({ errors }) {
             <table className="w-full text-left text-xs">
                 <thead>
                     <tr className="border-b border-gray-200 text-gray-500">
-                        <th className="p-3">#</th>
-                        <th className="p-3">Actual</th>
-                        <th className="p-3">Predicted</th>
-                        <th className="p-3">Residual</th>
-                        <th className="p-3">Absolute Error</th>
+                        <th scope="col" className="p-3">
+                            #
+                        </th>
+                        <th scope="col" className="p-3">
+                            Actual
+                        </th>
+                        <th scope="col" className="p-3">
+                            Predicted
+                        </th>
+                        <th scope="col" className="p-3">
+                            Residual
+                        </th>
+                        <th scope="col" className="p-3">
+                            Absolute Error
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -384,6 +417,7 @@ function FeatureImportance({ data }) {
             <div className="h-80 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart
+                        accessibilityLayer
                         data={chartData}
                         layout="vertical"
                         margin={{ top: 5, right: 25, bottom: 5, left: 20 }}
@@ -432,14 +466,21 @@ export default function EvaluationPanel({
                 </p>
             </div>
             {isLoading && (
-                <div className="rounded-xl bg-gray-50 p-6 text-center">
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-xl bg-gray-50 p-6 text-center"
+                >
                     <p className="text-sm text-gray-500">
                         Loading evaluation results...
                     </p>
                 </div>
             )}
             {!isLoading && error && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <div
+                    role="alert"
+                    className="rounded-xl border border-amber-200 bg-amber-50 p-4"
+                >
                     <p className="text-sm font-medium text-amber-800">
                         Advanced evaluation unavailable
                     </p>
@@ -593,11 +634,17 @@ export default function EvaluationPanel({
                         <h4 className="mb-4 text-sm font-semibold text-gray-800">
                             Feature Importance
                         </h4>
-
                         <FeatureImportance
                             data={evaluation.feature_importance}
                         />
                     </div>
+                </div>
+            )}
+            {!isLoading && !error && !evaluation && (
+                <div className="rounded-xl bg-gray-50 p-6 text-center">
+                    <p className="text-sm text-gray-500">
+                        Evaluation results are not available yet.
+                    </p>
                 </div>
             )}
         </section>

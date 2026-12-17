@@ -117,6 +117,12 @@ model-forge/
 - Download batch prediction results as CSV
 - Validate prediction input columns and values
 
+### Phase 9: Product Polish (Complete)
+
+- Improve user experience
+- Responsive design improvements
+- Performance and reliability improvements
+
 ## Development Status
 
 | Phase | Description | Status |
@@ -129,7 +135,7 @@ model-forge/
 | 6 | Hyperparameter Optimization | Complete |
 | 7 | Advanced Model Evaluation & Interpretation | Complete |
 | 8 | Model Export & Prediction | Complete |
-| 9 | Product Polish & Deployment | Ongoing |
+| 9 | Product Polish | Complete |
 
 ## Running Locally
 
@@ -194,15 +200,6 @@ Configure the backend environment in `backend/.env`:
 | `FRONTEND_ORIGINS` | Comma-separated frontend origins allowed by backend CORS |
 
 Never commit environment files containing secrets.
-
-## Roadmap
-
-### Phase 9: Product Polish & Deployment
-
-- Improve user experience
-- Responsive design improvements
-- Production deployment
-- Performance and reliability improvements
 
 ## Project Vision
 

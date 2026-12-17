@@ -1,3 +1,4 @@
+import logging
 import os
 
 from clerk_backend_api import AuthenticateRequestOptions, authenticate_request
@@ -5,6 +6,8 @@ from dotenv import load_dotenv
 from fastapi import HTTPException, Request
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 CLERK_SECRET_KEY = os.getenv("CLERK_SECRET_KEY")
 CLERK_JWT_KEY = os.getenv("CLERK_JWT_KEY")
@@ -29,7 +32,14 @@ def require_auth(request: Request) -> str:
         accepts_token=["session_token"],
     )
 
-    auth_state = authenticate_request(request, options)
+    try:
+        auth_state = authenticate_request(request, options)
+    except Exception:
+        logger.exception("Clerk authentication failed")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication credentials",
+        ) from None
 
     if not auth_state.is_signed_in:
         raise HTTPException(
@@ -37,4 +47,13 @@ def require_auth(request: Request) -> str:
             detail="Authentication required",
         )
 
-    return auth_state.payload["sub"]
+    payload = auth_state.payload
+    user_id = payload.get("sub") if isinstance(payload, dict) else None
+
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication credentials",
+        )
+
+    return user_id

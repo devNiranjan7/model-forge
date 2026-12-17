@@ -17,7 +17,9 @@ export default function SavedDatasets({
             </div>
             <div className="rounded-2xl border border-(--border) bg-white p-5">
                 {isLoading ? (
-                    <p className="text-sm text-(--muted)">Loading your datasets...</p>
+                    <p className="text-sm text-(--muted)">
+                        Loading your datasets...
+                    </p>
                 ) : error ? (
                     <p role="alert" className="text-sm text-red-600">
                         {error}
@@ -31,10 +33,17 @@ export default function SavedDatasets({
                         {datasets.map((item) => (
                             <div
                                 key={item.dataset_id}
-                                onClick={() => onLoad(item.dataset_id)}
-                                className="flex cursor-pointer flex-wrap items-center justify-between gap-4 rounded-xl border border-(--border) p-4 transition hover:border-blue-400 hover:bg-blue-50/50"
+                                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-(--border) p-4 transition hover:border-blue-400 hover:bg-blue-50/50"
                             >
-                                <div className="min-w-0 flex-1">
+                                <button
+                                    type="button"
+                                    onClick={() => onLoad(item.dataset_id)}
+                                    disabled={
+                                        loadingDatasetId !== null ||
+                                        deletingDatasetId === item.dataset_id
+                                    }
+                                    className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
                                     {loadingDatasetId === item.dataset_id && (
                                         <p className="text-xs text-blue-600">
                                             Loading dataset...
@@ -44,23 +53,28 @@ export default function SavedDatasets({
                                         {item.filename}
                                     </p>
                                     <p className="mt-1 text-xs text-(--muted)">
-                                        {item.rows.toLocaleString()} rows · {item.columns} columns
+                                        {item.rows.toLocaleString()} rows ·{" "}
+                                        {item.columns} columns
                                     </p>
-                                </div>
+                                </button>
                                 <div className="flex items-center gap-3">
                                     <p className="text-xs text-(--muted)">
-                                        {new Date(item.created_at).toLocaleDateString("en-IN", {
+                                        {new Date(
+                                            item.created_at,
+                                        ).toLocaleDateString("en-IN", {
                                             timeZone: "Asia/Kolkata",
                                             dateStyle: "medium",
                                         })}
                                     </p>
                                     <button
                                         type="button"
-                                        onClick={(event) => {
-                                            event.stopPropagation();
-                                            onDelete(item.dataset_id);
-                                        }}
-                                        disabled={deletingDatasetId === item.dataset_id}
+                                        onClick={() =>
+                                            onDelete(item.dataset_id)
+                                        }
+                                        disabled={
+                                            deletingDatasetId !== null ||
+                                            loadingDatasetId === item.dataset_id
+                                        }
                                         className="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                                     >
                                         {deletingDatasetId === item.dataset_id

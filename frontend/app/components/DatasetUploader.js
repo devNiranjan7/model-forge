@@ -162,7 +162,7 @@ export default function DatasetUploader({ onUploadSuccess, onFileSelected }) {
                     type="button"
                     disabled={isUploading}
                     onClick={() => inputRef.current?.click()}
-                    className="mt-5 rounded-xl bg-(--forest) px-5 py-3 text-sm font-medium text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary)"
+                    className="mt-5 rounded-xl bg-(--forest) px-5 py-3 text-sm font-medium text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary) disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     {file ? "Choose another file" : "Choose CSV file"}
                 </button>
@@ -179,7 +179,8 @@ export default function DatasetUploader({ onUploadSuccess, onFileSelected }) {
                         <button
                             type="button"
                             onClick={clearFile}
-                            className="shrink-0 rounded-lg px-3 py-2 text-sm text-(--primary) hover:bg-background"
+                            disabled={isUploading}
+                            className="shrink-0 rounded-lg px-3 py-2 text-sm text-(--primary) hover:bg-background disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--forest)"
                             aria-label="Remove selected file"
                         >
                             Remove
@@ -191,6 +192,11 @@ export default function DatasetUploader({ onUploadSuccess, onFileSelected }) {
                         type="button"
                         onClick={handleUpload}
                         disabled={isUploading}
+                        aria-label={
+                            isUploading
+                                ? "Analyzing dataset, please wait"
+                                : "Upload and analyze dataset"
+                        }
                         className="mt-4 rounded-xl bg-(--primary) px-5 py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         {isUploading
@@ -202,6 +208,7 @@ export default function DatasetUploader({ onUploadSuccess, onFileSelected }) {
             {uploadResult && (
                 <div
                     role="status"
+                    aria-live="polite"
                     className="mt-4 rounded-xl border border-(--border) bg-(--mint) p-4"
                 >
                     <p className="font-medium text-(--forest)">

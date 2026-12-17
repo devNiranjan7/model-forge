@@ -16,14 +16,17 @@ frontend_origins = [
     if origin.strip()
 ]
 
+if not frontend_origins:
+    raise RuntimeError("FRONTEND_ORIGINS is missing from backend/.env")
+
 app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=frontend_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(users_router)

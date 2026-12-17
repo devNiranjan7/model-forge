@@ -19,6 +19,8 @@ export default function PredictionPanel({
             ...current,
             [name]: value,
         }));
+        setPrediction(null);
+        setError("");
     }
 
     async function handlePredict(event) {
@@ -31,6 +33,13 @@ export default function PredictionPanel({
             if (value === undefined || value.trim() === "") {
                 features[feature.name] = null;
                 continue;
+            }
+            if (
+                feature.type === "numeric" &&
+                !/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())
+            ) {
+                setError(`Please enter a valid number for ${feature.name}.`);
+                return;
             }
             if (feature.type === "numeric") {
                 const numericValue = Number(value);
@@ -93,6 +102,7 @@ export default function PredictionPanel({
                                 </label>
                                 <input
                                     id={`prediction-${feature.name}`}
+                                    disabled={isPredicting}
                                     type={
                                         feature.type === "numeric"
                                             ? "number"
@@ -111,13 +121,16 @@ export default function PredictionPanel({
                                         )
                                     }
                                     placeholder={`Enter ${feature.name}`}
-                                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition focus:border-green-700 focus:ring-2 focus:ring-green-700/10"
+                                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition focus:border-green-700 focus:ring-2 focus:ring-green-700/10 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:opacity-70"
                                 />
                             </div>
                         ))}
                     </div>
                     {error && (
-                        <div className="rounded-xl border border-red-200 bg-red-50 p-3">
+                        <div
+                            role="alert"
+                            className="rounded-xl border border-red-200 bg-red-50 p-3"
+                        >
                             <p className="text-sm text-red-700">{error}</p>
                         </div>
                     )}
@@ -129,7 +142,11 @@ export default function PredictionPanel({
                         {isPredicting ? "Generating prediction..." : "Predict"}
                     </button>
                     {prediction && (
-                        <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+                        <div
+                            role="status"
+                            aria-live="polite"
+                            className="rounded-xl border border-green-200 bg-green-50 p-4"
+                        >
                             <h4 className="text-sm font-semibold text-green-900">
                                 Prediction Result
                             </h4>
@@ -163,6 +180,22 @@ export default function PredictionPanel({
                                                         </div>
                                                         <div className="h-2 overflow-hidden rounded-full bg-green-200">
                                                             <div
+                                                                role="progressbar"
+                                                                aria-label={`${String(item.class)} probability`}
+                                                                aria-valuemin={
+                                                                    0
+                                                                }
+                                                                aria-valuemax={
+                                                                    100
+                                                                }
+                                                                aria-valuenow={Number(
+                                                                    (
+                                                                        item.probability *
+                                                                        100
+                                                                    ).toFixed(
+                                                                        2,
+                                                                    ),
+                                                                )}
                                                                 className="h-full rounded-full bg-green-700"
                                                                 style={{
                                                                     width: `${item.probability * 100}%`,

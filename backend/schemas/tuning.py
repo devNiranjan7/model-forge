@@ -32,4 +32,4 @@ class TuningConfig(BaseModel):
     cv: int = Field(default=5, ge=2, le=5)
     n_iter: int = Field(default=20, ge=1, le=30)
     scoring: ScoringMethod = "auto"
-    random_state: int = 42
+    random_state: int = Field(default=42, ge=0)

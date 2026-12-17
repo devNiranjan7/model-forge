@@ -34,8 +34,12 @@ def validate_csv(filename: str, content: bytes):
             raise HTTPException(
                 status_code=400, detail="Duplicate column names are not allowed."
             )
-
         rows = list(reader)
+        if any(len(row) != len(headers) for row in rows):
+            raise HTTPException(
+                status_code=400,
+                detail="All CSV rows must have the same number of columns as the header.",
+            )
         if not any(rows):
             raise HTTPException(
                 status_code=400,
@@ -131,7 +135,9 @@ def inspect_dataframe(df):
         column for column, percentage in missing_percentage.items() if percentage > 50
     ]
     duplicate_rows = int(df.duplicated().sum())
-    duplicate_percentage = round((duplicate_rows / len(df)) * 100, 2) if len(df) else 0.0
+    duplicate_percentage = (
+        round((duplicate_rows / len(df)) * 100, 2) if len(df) else 0.0
+    )
     unique_values_by_column = df.nunique().to_dict()
 
     if not numeric_df.empty:
@@ -165,11 +171,11 @@ def inspect_dataframe(df):
         "possible_id_columns_count": len(possible_id_columns),
         "empty_columns_count": len(empty_columns),
         "high_missing_columns_count": len(high_missing_columns),
-        "high_cardinality_columns_count": sum(
-            df[column].nunique() / len(df) > 0.9 for column in df.columns
-        )
-        if len(df)
-        else 0,
+        "high_cardinality_columns_count": (
+            sum(df[column].nunique() / len(df) > 0.9 for column in df.columns)
+            if len(df)
+            else 0
+        ),
         "mixed_type_columns_count": len(mixed_type_columns),
     }
 
