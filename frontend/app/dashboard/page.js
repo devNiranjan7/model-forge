@@ -111,7 +111,6 @@ export default function Home() {
     const [draftTargetFilter, setDraftTargetFilter] = useState("all");
     const [draftTaskFilter, setDraftTaskFilter] = useState("all");
     const [draftExperimentSort, setDraftExperimentSort] = useState("newest");
-    const [trainingMode, setTrainingMode] = useState("baseline");
     const [tuningResult, setTuningResult] = useState(null);
     const [isTuning, setIsTuning] = useState(false);
     const [tuningError, setTuningError] = useState("");
