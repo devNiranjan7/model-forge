@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# ModelForge Frontend
 
-## Getting Started
+The ModelForge frontend is a Next.js application that provides the user-facing workspace for exploring datasets, preparing data, training and tuning models, evaluating and comparing experiments, and generating predictions.
 
-First, run the development server:
+## Requirements
+
+- Node.js and npm
+- A running ModelForge backend
+- Clerk application credentials
+
+## Setup
+
+From this directory, install dependencies:
+
+```bash
+npm install
+```
+
+Create `frontend/.env.local` with the frontend API URL and Clerk configuration:
+
+```dotenv
+NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=your-clerk-publishable-key
+CLERK_SECRET_KEY=your-clerk-secret-key
+NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
+NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
+NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard
+NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/dashboard
+```
+
+Use the corresponding values from your Clerk application. Keep secret keys out of `NEXT_PUBLIC_` variables and never commit `.env.local`.
+
+## Run locally
+
+Start the backend first, then run the frontend:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). The dashboard is protected by Clerk and requires a signed-in user.
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+## Available scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the Next.js development server |
+| `npm run build` | Create a production build |
+| `npm run start` | Serve the production build |
+| `npm run lint` | Run ESLint |
 
-## Learn More
+## Application structure
 
-To learn more about Next.js, take a look at the following resources:
+- `app/page.js` — Public landing page
+- `app/dashboard/` — Dataset, training, tuning, evaluation, experiment, and prediction workspace
+- `app/sign-in/` and `app/sign-up/` — Clerk authentication pages
+- `lib/api.js` — Authenticated requests to the backend API
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See the repository [README](../README.md) for full-stack setup and backend configuration.
