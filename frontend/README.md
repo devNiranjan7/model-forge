@@ -19,6 +19,7 @@ npm install
 Create `frontend/.env.local` with the frontend API URL and Clerk configuration:
 
 ```dotenv
+SITE_URL=https://your-production-domain.com
 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=your-clerk-publishable-key
 CLERK_SECRET_KEY=your-clerk-secret-key
@@ -28,7 +29,7 @@ NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard
 NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/dashboard
 ```
 
-Use the corresponding values from your Clerk application. Keep secret keys out of `NEXT_PUBLIC_` variables and never commit `.env.local`.
+Set `SITE_URL` to the canonical production origin; it is used to generate `sitemap.xml`. Use the corresponding values from your Clerk application. Keep secret keys out of `NEXT_PUBLIC_` variables and never commit `.env.local`.
 
 ## Run locally
 
