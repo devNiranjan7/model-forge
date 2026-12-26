@@ -17,6 +17,9 @@ export const metadata = {
         default: "ModelForge — ML Experimentation Platform",
         template: "%s | ModelForge",
     },
+    verification: {
+        google: "KsG4qnMPayUCoxEZyzfKSqTzpg6dgWFYF3LeV28RkkE",
+    },
     description:
         "ModelForge is a machine learning experimentation platform to analyze datasets, train and tune models, compare experiments, and generate predictions.",
     applicationName: "ModelForge",
