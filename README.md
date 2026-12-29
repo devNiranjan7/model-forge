@@ -201,6 +201,10 @@ Configure the backend environment in `backend/.env`:
 
 Never commit environment files containing secrets.
 
+## Render Free Cold Starts
+
+The frontend checks the backend's `/health` endpoint when it starts. Safe GET requests retry transient network and server errors with bounded exponential backoff; uploads and other mutations are never retried automatically. If the backend is still unavailable, the frontend shows a status message and manual retry button. Existing `NEXT_PUBLIC_API_BASE_URL` settings are unchanged.
+
 ## Project Vision
 
 ModelForge aims to make machine learning experimentation more accessible to beginners by providing an organized workspace to explore datasets, prepare features, train models, evaluate results, and compare experiments without having to build the entire workflow from scratch.

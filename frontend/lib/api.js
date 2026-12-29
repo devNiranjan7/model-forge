@@ -1,4 +1,142 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(
+    /\/+$/,
+    "",
+);
+const RETRYABLE_STATUS_CODES = new Set([408, 425, 429, 500, 502, 503, 504]);
+const MAX_RETRIES = 3;
+const RETRY_BASE_DELAY_MS = 1000;
+const REQUEST_TIMEOUT_MS = 20000;
+
+let activeRecoveries = 0;
+let failedRecoveries = 0;
+
+function setBackendStatus(status) {
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(
+            new CustomEvent("render-backend-status", { detail: status }),
+        );
+    }
+}
+
+function finishRecovery(succeeded) {
+    if (activeRecoveries === 0) {
+        return;
+    }
+
+    activeRecoveries -= 1;
+    if (!succeeded) {
+        failedRecoveries += 1;
+    }
+    if (activeRecoveries === 0) {
+        setBackendStatus(failedRecoveries ? "unavailable" : "ready");
+    }
+}
+
+export function subscribeToBackendStatus(listener) {
+    const handleStatus = (event) => listener(event.detail);
+    window.addEventListener("render-backend-status", handleStatus);
+    return () =>
+        window.removeEventListener("render-backend-status", handleStatus);
+}
+
+export async function fetchWithRetry(url, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const canRetry = method === "GET";
+    let retryCount = 0;
+    let recoveryTracked = false;
+
+    while (true) {
+        const controller = canRetry ? new AbortController() : null;
+        const timeout =
+            controller &&
+            setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        let response;
+
+        try {
+            response = await fetch(url, {
+                ...options,
+                ...(controller ? { signal: controller.signal } : {}),
+            });
+        } catch (error) {
+            clearTimeout(timeout);
+            if (canRetry && retryCount < MAX_RETRIES) {
+                if (!recoveryTracked) {
+                    if (activeRecoveries === 0) {
+                        failedRecoveries = 0;
+                    }
+                    activeRecoveries += 1;
+                    recoveryTracked = true;
+                    setBackendStatus("waking");
+                }
+                await new Promise((resolve) =>
+                    setTimeout(
+                        resolve,
+                        RETRY_BASE_DELAY_MS * 2 ** retryCount,
+                    ),
+                );
+                retryCount += 1;
+                continue;
+            }
+
+            if (recoveryTracked) {
+                finishRecovery(false);
+            }
+            if (canRetry || !error.name?.includes("Abort")) {
+                setBackendStatus("unavailable");
+            }
+            throw error;
+        }
+        clearTimeout(timeout);
+
+        if (
+            canRetry &&
+            RETRYABLE_STATUS_CODES.has(response.status) &&
+            retryCount < MAX_RETRIES
+        ) {
+            if (!recoveryTracked) {
+                if (activeRecoveries === 0) {
+                    failedRecoveries = 0;
+                }
+                activeRecoveries += 1;
+                recoveryTracked = true;
+                setBackendStatus("waking");
+            }
+            await new Promise((resolve) =>
+                setTimeout(resolve, RETRY_BASE_DELAY_MS * 2 ** retryCount),
+            );
+            retryCount += 1;
+            continue;
+        }
+
+        if (recoveryTracked) {
+            finishRecovery(!RETRYABLE_STATUS_CODES.has(response.status));
+        }
+        if (RETRYABLE_STATUS_CODES.has(response.status)) {
+            setBackendStatus("unavailable");
+        }
+        return response;
+    }
+}
+
+export async function checkBackend() {
+    if (!API_BASE_URL) {
+        return false;
+    }
+
+    setBackendStatus("waking");
+    try {
+        const response = await fetchWithRetry(`${API_BASE_URL}/health`);
+        if (!response.ok) {
+            setBackendStatus("unavailable");
+            return false;
+        }
+        setBackendStatus("ready");
+        return true;
+    } catch {
+        setBackendStatus("unavailable");
+        return false;
+    }
+}
 
 function formatApiError(
     detail,
@@ -47,7 +185,7 @@ async function authorizedRequest(getToken, path, options = {}) {
     }
     const headers = new Headers(options.headers || {});
     headers.set("Authorization", `Bearer ${token}`);
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetchWithRetry(`${API_BASE_URL}${path}`, {
         ...options,
         headers,
     });
@@ -126,7 +264,7 @@ export async function exportExperimentModel(getToken, experimentId) {
     if (!token) {
         throw new Error("Authentication required. Please sign in again.");
     }
-    const response = await fetch(
+    const response = await fetchWithRetry(
         `${API_BASE_URL}/api/experiments/${experimentId}/export`,
         {
             headers: {
@@ -172,7 +310,7 @@ export async function predictExperimentBatch(getToken, experimentId, file) {
     }
     const formData = new FormData();
     formData.append("file", file);
-    const response = await fetch(
+    const response = await fetchWithRetry(
         `${API_BASE_URL}/api/experiments/${experimentId}/predict/batch`,
         {
             method: "POST",

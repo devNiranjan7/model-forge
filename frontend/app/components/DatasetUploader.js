@@ -2,10 +2,9 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useRef, useState } from "react";
+import { API_BASE_URL, fetchWithRetry } from "../../lib/api.js";
 
 const MAX_FILE_SIZE = 40 * 1024 * 1024;
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
 
 export default function DatasetUploader({ onUploadSuccess, onFileSelected }) {
     const { getToken } = useAuth();
@@ -98,7 +97,7 @@ export default function DatasetUploader({ onUploadSuccess, onFileSelected }) {
                     "Authentication required. Please sign in again.",
                 );
             }
-            const response = await fetch(
+            const response = await fetchWithRetry(
                 `${API_BASE_URL}/api/datasets/upload`,
                 {
                     method: "POST",
